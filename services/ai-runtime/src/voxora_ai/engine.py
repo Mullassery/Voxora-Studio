@@ -126,3 +126,50 @@ class MockAgent:
             ended=index == len(self.script) - 1,
             turn_index=index + 1,
         )
+
+
+@dataclass
+class SilentBridgeAgent:
+    """Silent agent for externally driven (bridge) calls.
+
+    It never speaks and never ends the call: an external bridge owns all
+    spoken content via mid-call instructions and terminates explicitly. No
+    model, network, or credentials are involved.
+    """
+
+    name: str = "Silent bridge agent"
+    capabilities: Dict[str, bool] = field(
+        default_factory=lambda: {
+            "real_llm": False,
+            "audio_mixing": False,
+            "barge_in_vad": False,
+            "scripted": False,
+            "silent": True,
+        }
+    )
+
+    _turn: int = 0
+    _started: bool = False
+
+    def start(self) -> AgentReply:
+        self._turn = 0
+        self._started = True
+        return AgentReply(text="", ended=False, turn_index=1)
+
+    def rearm(self) -> None:
+        """Re-arm a resumed bridge session without producing speech."""
+        self._turn = 0
+        self._started = True
+
+    def respond(self, user_text: str) -> AgentReply:
+        if not self._started:
+            raise AgentTurnError("call has not been started; call start() first")
+        self._turn += 1
+        return AgentReply(text="", ended=False, turn_index=self._turn + 1)
+
+    def export_state(self) -> Dict[str, Any]:
+        return {"turn": self._turn, "started": self._started}
+
+    def import_state(self, state: Dict[str, Any]) -> None:
+        self._turn = int(state.get("turn") or 0)
+        self._started = bool(state.get("started", True))

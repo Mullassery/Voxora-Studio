@@ -16,6 +16,10 @@
 # The `voxora_voice_runtime` maturin extension is NOT on PyPI; it always
 # builds from `crates/voice-runtime` (Rust toolchain required).
 
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "voxora-studio"
 version = "0.1.0"
@@ -30,6 +34,9 @@ dependencies = [
   "voxora-ai-runtime",
 ]
 readme = "README.md"
+
+[tool.setuptools]
+packages = []
 
 [tool.uv.sources]
 voxora-orchestrator = { workspace = true }

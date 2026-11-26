@@ -208,14 +208,20 @@ def _event_envelope(
 
 
 def dispatch_pending_webhooks(
-    db: Database, settings: Any, tenant_id: str, session_id: str
+    db: Database,
+    settings: Any,
+    tenant_id: str,
+    session_id: str,
+    event_id: Optional[str] = None,
 ) -> None:
     """Best-effort production dispatch of undelivered session events.
 
     Never raises: delivery failures are recorded as delivery rows (and
     dead-lettered by the PyReverseETL transport) so a webhook outage must
     not fail the API/worker path that produced the event. No-op when the
-    session has no webhook_url (no contract consumer registered).
+    session has no webhook_url (no contract consumer registered). An
+    ``event_id`` restricts the sweep to one event; omitting it keeps the
+    terminal full sweep that also catches events missed mid-call.
     """
     session = db.get_voice_session(tenant_id, session_id)
     if session is None or not session.get("webhook_url"):
@@ -231,6 +237,7 @@ def dispatch_pending_webhooks(
                 dead_letter_path=settings.webhook_dead_letter_path,
                 max_attempts=settings.webhook_max_attempts,
                 timeout_secs=settings.webhook_timeout_secs,
+                event_id=event_id,
             )
         else:
             dispatch_session_events(
@@ -239,11 +246,41 @@ def dispatch_pending_webhooks(
                 session_id,
                 session["webhook_url"],
                 settings.outbound_webhook_secret,
+                event_id=event_id,
             )
     except Exception as error:  # noqa: BLE001 - dispatch must not break the producing path
         logging.getLogger(__name__).warning(
             "webhook dispatch failed for session %s: %s", session_id, error
         )
+
+
+def record_and_dispatch_event(
+    db: Database,
+    settings: Any,
+    tenant_id: str,
+    session_id: str,
+    event_type: str,
+    data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Persist one session event, then attempt best-effort delivery.
+
+    The event row is the producing path's durable record; delivery is
+    additive and no-op without a webhook_url. A broken or slow consumer
+    never fails the request that emitted the event.
+    """
+    event = db.record_voice_session_event(tenant_id, session_id, event_type, data)
+    try:
+        dispatch_pending_webhooks(
+            db, settings, tenant_id, session_id, event_id=event["event_id"]
+        )
+    except Exception as error:  # noqa: BLE001 - delivery must not fail the producer
+        logging.getLogger(__name__).warning(
+            "webhook dispatch failed for session %s event %s: %s",
+            session_id,
+            event_type,
+            error,
+        )
+    return event
 
 
 def dispatch_session_events_via_pyreverseetl(
@@ -258,6 +295,7 @@ def dispatch_session_events_via_pyreverseetl(
     timeout_secs: float = 10.0,
     retry_base_delay: float = 0.5,
     sync_fn: Optional[Callable[..., Any]] = None,
+    event_id: Optional[str] = None,
 ) -> List[int]:
     """Deliver undelivered events through the PyReverseETL webhook transport.
 
@@ -288,7 +326,11 @@ def dispatch_session_events_via_pyreverseetl(
         runner = run_with_connector
     outcomes: List[int] = []
     for event in db.list_voice_session_events(tenant_id, session_id):
+        if event_id is not None and event["id"] != event_id:
+            continue
         attempts = db.list_event_deliveries(tenant_id, event["id"])
+        if any(bool(row.get("ok")) for row in attempts):
+            continue
         if len(attempts) >= max_attempts:
             outcomes.append(0)
             continue
@@ -349,10 +391,13 @@ def dispatch_session_events(
     secret: str,
     transport: Optional[Callable[[Any, Any], Any]] = None,
     max_attempts: int = 3,
+    event_id: Optional[str] = None,
 ) -> List[int]:
-    """Attempt delivery of every undelivered recorded event (bounded retries)."""
+    """Attempt delivery of recorded events (bounded retries, no duplicate sends)."""
     outcomes: List[int] = []
     for event in db.list_voice_session_events(tenant_id, session_id):
+        if event_id is not None and event["id"] != event_id:
+            continue
         envelope = {
             "event_id": event["id"],
             "event_type": event["event_type"],
@@ -369,10 +414,10 @@ def dispatch_session_events(
         envelope["external_application"] = session["external_application"]
         envelope["external_session_id"] = session["external_session_id"]
         attempts = db.list_event_deliveries(tenant_id, event["id"])
+        if len(attempts) >= max_attempts or any(bool(row.get("ok")) for row in attempts):
+            continue
         attempt = len(attempts) + 1
         ok, detail = deliver_webhook(webhook_url, envelope, secret, transport)
         db.record_event_delivery(tenant_id, event["id"], session_id, attempt, ok, detail)
         outcomes.append(1 if ok else 0)
-        if len(attempts) + 1 >= max_attempts:
-            continue
     return outcomes

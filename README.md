@@ -3,6 +3,7 @@
 [![CI](https://github.com/Mullassery/Voxora-Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Mullassery/Voxora-Studio/actions/workflows/ci.yml)
 [![PyPI - orchestrator](https://img.shields.io/pypi/v/voxora-orchestrator.svg)](https://pypi.org/project/voxora-orchestrator/)
 [![PyPI - AI runtime](https://img.shields.io/pypi/v/voxora-ai-runtime.svg)](https://pypi.org/project/voxora-ai-runtime/)
+[![PyPI - voice runtime](https://img.shields.io/pypi/v/voxora-voice-runtime.svg)](https://pypi.org/project/voxora-voice-runtime/)
 [![Python](https://img.shields.io/pypi/pyversions/voxora-orchestrator.svg)](https://pypi.org/project/voxora-orchestrator/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
 [![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org/)
@@ -60,13 +61,13 @@ The authoritative detail is in [docs/implementation-audit.md](docs/implementatio
 
 ## Installation
 
-Requires Python 3.9+. The Rust voice bridge builds from source and is never published to PyPI; a Rust toolchain is needed for that optional component. Node.js is needed only for the console.
+Requires Python 3.9+. Published releases are `voxora-orchestrator` 0.2.0, `voxora-ai-runtime` 0.2.0, and the simulation-only `voxora-voice-runtime` 0.1.0; the Rust bridge can also be built from source with a Rust toolchain. Node.js is needed only for the console.
 
 ```bash
 # Published Python packages
-pip install voxora-orchestrator voxora-ai-runtime
+pip install voxora-orchestrator voxora-ai-runtime voxora-voice-runtime
 
-# Optional Rust bridge (source-built)
+# Optional: build the Rust bridge from source instead
 pip install ./crates/voice-runtime
 
 # From a checkout with uv (recommended for development)
@@ -125,7 +126,7 @@ Produced audio stays in the asset library; the console never injects it into a l
 
 ### Packaging: pip and uv
 
-The repo is a uv workspace with three installable packages. The Rust extension `voxora_voice_runtime` always builds from source (it is never on PyPI); a Rust toolchain is required.
+The repo is a uv workspace with three installable packages. The published `voxora_voice_runtime` 0.1.0 is simulation-only; source builds remain supported and require a Rust toolchain.
 
 ```bash
 # uv (recommended): resolves all workspace members and builds the
@@ -202,7 +203,7 @@ docs/                     architecture · implementation-audit · roadmap · ris
 - SIP/RTP/WebSocket media transport in the default runtime.
 - Real calls from the console demo.
 - Treating documented-contract or fake-transport tests as proof of live-provider behavior.
-- Publishing `voxora_voice_runtime` to PyPI; it stays source-built.
+- Treating the published `voxora_voice_runtime` wheel as live telephony capability; it remains simulation-only.
 
 Current verified gaps: [docs/implementation-audit.md](docs/implementation-audit.md). Roadmap detail: [docs/roadmap.md](docs/roadmap.md).
 
@@ -233,3 +234,29 @@ cd apps/console && npm run build
 ## License
 
 Licensed under the MIT License (workspace-wide).
+
+## Python SDK integration (opt-in producer changes)
+
+Two sibling packages consume Voxora over documented HTTP contracts:
+[`../voxora-sdk/README.md`](../voxora-sdk/README.md) (client + webhook verifier)
+and [`../pyinterviewbot-sdk/README.md`](../pyinterviewbot-sdk/README.md)
+(PyInterviewBot client + opt-in `VoxoraInterviewBridge`). They install
+independently; only `pyinterviewbot-sdk[bridge]` pulls in `voxora-sdk`.
+
+This work added two **opt-in producer changes**, both default-safe:
+
+- Per-event webhook dispatch via `record_and_dispatch_event` in
+  `services/orchestrator/src/voxora/voice_sessions.py`: intermediate
+  `turn_completed` and instruction events are now delivered, while sessions
+  without `webhook_url` produce no new traffic and delivery failures never fail
+  the producing request. Terminal dispatch is unchanged.
+- A silent bridge agent (`SilentBridgeAgent`, `bridge_mode: bool = False`) owned
+  by PyInterviewBot instructions. It is only honored with the mock/no-LLM
+  provider and rejected with a clear error for OpenRouter.
+
+Default sessions are unchanged: they still speak the mock agent's script,
+persist no `bridge_mode` key, and keep existing webhook behavior. Tests use
+fakes only; there is no live provider verification, no recording-download or
+usage-list endpoint, and `/api/v1/voice/turn/*` still requires the compiled
+`voxora_voice_runtime` extension.
+

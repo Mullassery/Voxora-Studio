@@ -144,9 +144,9 @@
     "semantic_hash": ""
   },
   "pyproject.toml": {
-    "mtime": 1794271459.8198361,
-    "seen": 1794442394.2665238,
-    "ast_hash": "3300fb683e044f1e766f91049508259a",
+    "mtime": 1795446649.2708259,
+    "seen": 1795447019.5644422,
+    "ast_hash": "45167607bcbec19910b6b85bb1537162",
     "semantic_hash": ""
   },
   "services/ai-runtime/pyproject.toml": {
@@ -156,15 +156,15 @@
     "semantic_hash": ""
   },
   "services/ai-runtime/src/voxora_ai/__init__.py": {
-    "mtime": 1795123386.5952468,
-    "seen": 1795123457.31109,
-    "ast_hash": "83346dc74c8c04520424da2adfde1e2e",
+    "mtime": 1795334415.9362254,
+    "seen": 1795334570.702592,
+    "ast_hash": "eda61b56a8800c1f6f5fb3ecfda0122f",
     "semantic_hash": ""
   },
   "services/ai-runtime/src/voxora_ai/engine.py": {
-    "mtime": 1794434251.3724058,
-    "seen": 1794442394.266526,
-    "ast_hash": "66d7734d3e45bfd6e73723cabcdab0b7",
+    "mtime": 1795334411.2865272,
+    "seen": 1795334570.702592,
+    "ast_hash": "c4ecb30f17bb2d42d2642bce97ca4865",
     "semantic_hash": ""
   },
   "services/ai-runtime/src/voxora_ai/openrouter.py": {
@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/api.py": {
-    "mtime": 1795121597.76416,
-    "seen": 1795122546.599367,
-    "ast_hash": "5b64d7e6a4a03e238f6930cec26a981a",
+    "mtime": 1795335009.0374954,
+    "seen": 1795335018.6574888,
+    "ast_hash": "5ec9b204c82e6b4f28c9d56149ea6b5c",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/campaign.py": {
@@ -282,9 +282,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/models.py": {
-    "mtime": 1795121463.7077246,
-    "seen": 1795122546.599375,
-    "ast_hash": "23cc0b0d0a068fe1a587912f3b1fe976",
+    "mtime": 1795334419.8497632,
+    "seen": 1795334570.702603,
+    "ast_hash": "aa09acefc8c1c376c3d232e47eff5399",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/observability.py": {
@@ -384,9 +384,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/voice_sessions.py": {
-    "mtime": 1794433516.0998821,
-    "seen": 1794442394.266539,
-    "ast_hash": "ab606e5a06c7c02124f67423c52ae586",
+    "mtime": 1795337437.2356641,
+    "seen": 1795337564.175575,
+    "ast_hash": "519ebc16ee61d9032221c6db1d63df5f",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/voice_turn_detection.py": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/voice_turn_loop.py": {
-    "mtime": 1794442612.134704,
-    "seen": 1794442725.264765,
-    "ast_hash": "b834dd588f26a2d547d1733bbf6100fe",
+    "mtime": 1795334436.8323002,
+    "seen": 1795334570.702612,
+    "ast_hash": "8a4eae3a3fb06b9ca221509c6f0a38ff",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/worker.py": {
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795123357.937343,
-    "seen": 1795123457.311126,
-    "ast_hash": "c0b4d1eb84172bb67d633eda944f4c55",
+    "mtime": 1795336648.626303,
+    "seen": 1795337564.175596,
+    "ast_hash": "e8e8d3015b850c16343c7c4db4a54e80",
     "semantic_hash": ""
   },
   "apps/console/index.html": {
@@ -831,6 +831,18 @@
     "mtime": 1794541498.7876456,
     "seen": 1795122546.599412,
     "ast_hash": "ca9cecb4c3a4f0a7a590f3bf2fed2d09",
+    "semantic_hash": ""
+  },
+  "services/orchestrator/tests/test_event_dispatch.py": {
+    "mtime": 1795337461.8750913,
+    "seen": 1795337564.175583,
+    "ast_hash": "152bc09684c78114e672742605c05e33",
+    "semantic_hash": ""
+  },
+  "services/orchestrator/tests/test_bridge_agent.py": {
+    "mtime": 1795334998.5895855,
+    "seen": 1795335018.657511,
+    "ast_hash": "e3dc0df033abcf797d97d6c69f020489",
     "semantic_hash": ""
   }
 }

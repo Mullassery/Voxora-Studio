@@ -85,6 +85,7 @@ class VoiceSessionAgent(BaseModel):
     model_config = {"extra": "forbid"}
     agent_id: str
     model_profile: Optional[str] = Field(default=None, max_length=120)
+    bridge_mode: bool = False
 
 
 class VoiceBoostControlOverrides(BaseModel):

@@ -836,7 +836,9 @@ def create_app(
 
             try:
                 live_agent = build_agent(
-                    app.state.settings.llm_provider, agent_row.get("system_prompt", "")
+                    app.state.settings.llm_provider,
+                    agent_row.get("system_prompt", ""),
+                    bridge_mode=payload.agent.bridge_mode,
                 )
             except ValueError as error:
                 raise ApiError(501, str(error), "llm_provider_unconfigured") from None
@@ -859,6 +861,10 @@ def create_app(
             },
             preserve_consent=True,
         )
+        session_metadata = dict(payload.session_metadata)
+        session_metadata.pop("bridge_mode", None)
+        if payload.agent.bridge_mode:
+            session_metadata["bridge_mode"] = True
         session = app.state.db.create_voice_session(
             tenant_id,
             {
@@ -869,7 +875,7 @@ def create_app(
                 "contact_id": contact["id"],
                 "status": "created",
                 "webhook_url": payload.webhook_url,
-                "session_metadata": payload.session_metadata,
+                "session_metadata": session_metadata,
                 "provider": app.state.settings.telephony_provider,
                 "simulated": app.state.settings.telephony_provider != "twilio"
                 or not app.state.settings.allow_live_calls,
@@ -1084,7 +1090,11 @@ def create_app(
                 "instruction_unsupported",
                 details={"instruction": row, "provider_capabilities": capabilities},
             )
-        app.state.db.record_voice_session_event(
+        from .voice_sessions import record_and_dispatch_event
+
+        record_and_dispatch_event(
+            app.state.db,
+            app.state.settings,
             principal.tenant_id,
             session_id,
             "voice_session.instruction_received",
@@ -1138,9 +1148,12 @@ def create_app(
             build_agent,
         )
 
+        bridge_mode = bool((session.get("session_metadata") or {}).get("bridge_mode", False))
         try:
             live_agent = build_agent(
-                app.state.settings.llm_provider, agent_row.get("system_prompt", "")
+                app.state.settings.llm_provider,
+                agent_row.get("system_prompt", ""),
+                bridge_mode=bridge_mode,
             )
         except ValueError as error:
             raise ApiError(501, str(error), "llm_provider_unconfigured") from None

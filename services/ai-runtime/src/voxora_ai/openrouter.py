@@ -22,8 +22,9 @@ import os
 import threading
 from typing import Any, Dict, List, Optional
 
+httpx: Any
 try:  # httpx is optional at import so `mock` keeps working without it
-    import httpx  # type: ignore[import-not-found]
+    import httpx
 except ImportError:  # pragma: no cover - httpx is a declared project dependency
     httpx = None
 

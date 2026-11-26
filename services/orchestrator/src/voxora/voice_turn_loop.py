@@ -135,17 +135,27 @@ def _merge_usage(current: Dict[str, Any], delta: Dict[str, Any]) -> Dict[str, An
     return merged
 
 
-def build_agent(llm_provider: str = "mock", system_prompt: str = "") -> TurnAgent:
+def build_agent(
+    llm_provider: str = "mock", system_prompt: str = "", bridge_mode: bool = False
+) -> TurnAgent:
     """Build the session agent over the voxora_ai seam (no network by default).
 
-    `mock` yields voxora_ai's deterministic MockAgent (scripted, honest). The
-    `openrouter` provider is honored per the env contract (`create_agent_
-    from_env`) but requires real credentials — absent them it raises a
-    plain error rather than silently falling back, which keeps the
-    simulated/live distinction honest.
+    `mock` yields voxora_ai's deterministic MockAgent (scripted, honest), or a
+    SilentBridgeAgent when `bridge_mode` is set: it speaks nothing and never
+    ends the call, so an external bridge owns all spoken content. Bridge mode
+    is refused for any non-mock provider — silently discarding a paid model's
+    reply would be dishonest. The `openrouter` provider is honored per the env
+    contract (`create_agent_from_env`) but requires real credentials — absent
+    them it raises a plain error rather than silently falling back.
     """
     from voxora_ai import engine as ai_engine
 
+    if bridge_mode and llm_provider != "mock":
+        raise ValueError(
+            f"bridge_mode requires the mock/no-LLM provider, got {llm_provider!r}"
+        )
+    if bridge_mode:
+        return ai_engine.SilentBridgeAgent()
     if llm_provider == "openrouter":
         from voxora_ai.openrouter import create_agent_from_env
 
@@ -258,7 +268,9 @@ class LiveTurnEngine:
         instructions = self._drain_pending_instructions()
         reply = self.agent.respond(user_text) if user_text else self.agent.respond("")
         segments = [instruction["text"] for instruction in instructions]
-        segments.append(_reply_text(reply))
+        reply_text = _reply_text(reply)
+        if reply_text.strip():
+            segments.append(reply_text)
         self._persist_turn(user_text, instructions, segments)
         result = self._turn_result(
             turn_index=self.completed_turns,
@@ -267,8 +279,12 @@ class LiveTurnEngine:
             instruction_ids=[instruction["instruction_id"] for instruction in instructions],
             latency=self._latency(reply),
         )
+        from .voice_sessions import record_and_dispatch_event
+
         for instruction in instructions:
-            self.db.record_voice_session_event(
+            record_and_dispatch_event(
+                self.db,
+                self._settings,
                 self.tenant_id,
                 self.session_id,
                 INSTRUCTION_SPOKEN_EVENT,
@@ -279,8 +295,13 @@ class LiveTurnEngine:
             self.db.mark_session_instruction_spoken(
                 self.tenant_id, self.session_id, instruction["instruction_id"]
             )
-        self.db.record_voice_session_event(
-            self.tenant_id, self.session_id, TURN_COMPLETED_EVENT, self._turn_event_data(result, reply)
+        record_and_dispatch_event(
+            self.db,
+            self._settings,
+            self.tenant_id,
+            self.session_id,
+            TURN_COMPLETED_EVENT,
+            self._turn_event_data(result, reply),
         )
         self.completed_turns += 1
         self._collect_agent_usage()
@@ -305,7 +326,8 @@ class LiveTurnEngine:
             raise VoiceTurnLoopError("the live call has already started")
         self._started = True
         reply = self.agent.start()
-        segments = [_reply_text(reply)]
+        reply_text = _reply_text(reply)
+        segments = [reply_text] if reply_text.strip() else []
         self._persist_turn(user_text="", instructions=[], segments=segments)
         result: TurnResult = self._turn_result(
             turn_index=1, spoken_segments=segments, latency=self._latency(reply)

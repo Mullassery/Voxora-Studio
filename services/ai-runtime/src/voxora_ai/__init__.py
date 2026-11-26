@@ -7,7 +7,7 @@ reports ``real_llm: False``; OpenRouter reports ``real_llm: True`` and is never
 called by tests or the default demo.
 """
 
-from .engine import AgentBrain, AgentReply, AgentTurnError, MockAgent
+from .engine import AgentBrain, AgentReply, AgentTurnError, MockAgent, SilentBridgeAgent
 from .openrouter import OpenRouterAgent, OpenRouterError, create_agent_from_env
 
 __all__ = [
@@ -15,6 +15,7 @@ __all__ = [
     "AgentReply",
     "AgentTurnError",
     "MockAgent",
+    "SilentBridgeAgent",
     "OpenRouterAgent",
     "OpenRouterError",
     "__version__",
