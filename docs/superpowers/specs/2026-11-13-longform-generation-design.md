@@ -1,8 +1,8 @@
 # Audio Generation Phase D — Long-form Generation (Design)
 
 Date: 2026-11-13
-Status: DRAFT (pending human approval)
-Repo: Voxoro-Studio, branch `feature/voice-intelligence`
+Status: SHIPPED — M10 Phase D implemented and verified 2026-11-20 (see `docs/roadmap.md`); formerly a DRAFT awaiting approval.
+Repo: Voxora-Studio, branch `feature/voice-intelligence`
 Parent roadmap: `docs/roadmap.md` — M10 Phase D; part of the M9+M10 one-pipeline mission.
 
 ## Intent and why
