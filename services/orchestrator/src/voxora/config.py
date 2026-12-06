@@ -242,11 +242,17 @@ class Settings:
             )
         if self.webhook_transport == "pyreverseetl":
             try:
-                import pyreverseetl  # noqa: F401 - availability check, fail closed at startup
+                # Availability check, fail closed at startup. Older pyreverseetl
+                # releases import fine but lack the webhook connector, so check
+                # for the names dispatch actually uses.
+                from pyreverseetl.connectors import (  # noqa: F401
+                    WebhookConnector,
+                    run_with_connector,
+                )
             except ImportError as error:
                 raise ValueError(
-                    "VOXORA_WEBHOOK_TRANSPORT=pyreverseetl requires the pyreverseetl"
-                    " package (pip install pyreverseetl)"
+                    "VOXORA_WEBHOOK_TRANSPORT=pyreverseetl requires pyreverseetl>=3.6.0"
+                    ' (pip install "voxora-orchestrator[reverse-etl]")'
                 ) from error
             if not self.webhook_dead_letter_path:
                 raise ValueError(

@@ -61,7 +61,7 @@ The authoritative detail is in [docs/implementation-audit.md](docs/implementatio
 
 ## Installation
 
-Requires Python 3.9+. Published releases are `voxora-orchestrator` 0.2.0, `voxora-ai-runtime` 0.2.0, and the simulation-only `voxora-voice-runtime` 0.1.0; the Rust bridge can also be built from source with a Rust toolchain. Node.js is needed only for the console.
+Requires Python 3.9+. Published releases are `voxora-orchestrator` 0.2.1, `voxora-ai-runtime` 0.2.0, and the simulation-only `voxora-voice-runtime` 0.1.0; the Rust bridge can also be built from source with a Rust toolchain. Node.js is needed only for the console.
 
 ```bash
 # Published Python packages
@@ -143,6 +143,12 @@ pip install -e crates/voice-runtime             # builds the PyO3 extension
 make py-install    # the three pip installs above
 make uv-sync       # uv sync --all-packages
 ```
+
+The orchestrator's `[reverse-etl]` extra installs `pyreverseetl>=3.6.0` for
+`VOXORA_WEBHOOK_TRANSPORT=pyreverseetl`, which delivers signed voice-session webhooks
+through PyReverseETL's `WebhookConnector` with retries and a dead-letter file
+(`VOXORA_WEBHOOK_DEAD_LETTER_PATH` is required). Startup fails closed if the installed
+PyReverseETL lacks the webhook connector.
 
 The orchestrator's `[voice]` extra declares the engine as an optional accelerator: `voxora.voice_turn_detection.TurnDetectionEngine` raises `TurnDetectionUnavailable` (and `POST /api/v1/voice/turn/engines` returns 503) instead of faking detection when it is missing.
 
@@ -228,6 +234,7 @@ cd apps/console && npm run build
 - [PyInterviewBot](../PyInterviewBot) — interview methodology and rubric scoring; Voxora owns telephony, call state, and agent runtime.
 - [PyReverseETL](../PyReverseETL) — activation layer that pushes segments to CRM and marketing destinations.
 - [PyCustomerHub](../PyCustomerHub) — CDP ingestion infrastructure that can feed Voxora's contact and audience imports.
+- [Squid-CRM](../Squid) — contact source. Squid exposes no consent, suppression or call-activity API, so the adapter declares `consent_read`, `suppression_read` and `call_activity_write` unsupported: consent shows as `unknown` until it is recorded in Voxora, and call outcomes stay in Voxora's audit trail rather than being written back to Squid.
 
 [Browse all projects →](../Mullassery-profile)
 

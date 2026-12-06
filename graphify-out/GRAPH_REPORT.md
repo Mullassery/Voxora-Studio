@@ -1,17 +1,17 @@
-# Graph Report - Voxora-Studio  (2026-11-22)
+# Graph Report - Voxora-Studio  (2026-12-07)
 
 ## Corpus Check
-- 138 files · ~139,081 words
+- 138 files · ~139,256 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 10 file(s) not represented in the graph (top: (none) 4, .typed 2, .example 1)
 
 ## Summary
-- 3034 nodes · 7934 edges · 125 communities (105 shown, 20 thin omitted)
-- Extraction: 86% EXTRACTED · 14% INFERRED · 0% AMBIGUOUS · INFERRED: 1145 edges (avg confidence: 0.91)
+- 3034 nodes · 7935 edges · 125 communities (105 shown, 20 thin omitted)
+- Extraction: 86% EXTRACTED · 14% INFERRED · 0% AMBIGUOUS · INFERRED: 1146 edges (avg confidence: 0.91)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `df78cb1d`
+- Built from commit: `8d8d8492`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -596,7 +596,7 @@ Nodes (3): Item 2 — Prometheus metrics endpoint (roadmap M4c), Item 3 — Seco
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `M9 Voice Boost settings surface (2026-11-13, verified this session)` connect `Implementation Audit (honest verification record)` to `.ensure_tenant`, `dsp.rs`?**
-  _High betweenness centrality (0.312) - this node is a cross-community bridge._
+  _High betweenness centrality (0.307) - this node is a cross-community bridge._
 - **Are the 139 inferred relationships involving `Database` (e.g. with `M1 — Make the simulation trustworthy at scale (✅ 2026-11-01)` and `Global Constraints`) actually correct?**
   _`Database` has 139 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `@types/react`, `@types/react-dom`, `typescript` to the rest of the system?**
@@ -604,7 +604,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `media.rs` be split into smaller, more focused modules?**
   _Cohesion score 0.05894736842105263 - nodes in this community are weakly interconnected._
 - **Why does `config_from_settings_json()` connect `dsp.rs` to `postprocess.rs`, `VoiceBoostConfig`, `Implementation Audit (honest verification record)`?**
-  _High betweenness centrality (0.311) - this node is a cross-community bridge._
+  _High betweenness centrality (0.307) - this node is a cross-community bridge._
 - **Are the 50 inferred relationships involving `create_app()` (e.g. with `build_app()` and `OpenRouterError`) actually correct?**
   _`create_app()` has 50 INFERRED edges - model-reasoned connections that need verification._
 - **Should `bridge.rs` be split into smaller, more focused modules?**
