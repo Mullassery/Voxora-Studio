@@ -22,7 +22,7 @@ Consent model: consent/suppression **records originate in the CRM layer** (Squid
 4. PyInterviewBot operating modes (all first-class):
    - **Local integration** — `VOXORA_BASE_URL=local instance`
    - **Remote integration** — deployed Voxora + scoped API key
-   - **Simulation** — built-in simulation adapter; zero external services; must NOT re-implement the Voxoro voice engine (it replays recorded turn sequences / drives the interview engine directly)
+   - **Simulation** — built-in simulation adapter; zero external services; must NOT re-implement the Voxora voice engine (it replays recorded turn sequences / drives the interview engine directly)
 
 ## ADR-0003 — Integration contracts (v1, all versioned envelopes)
 
