@@ -22,13 +22,13 @@ import os
 import threading
 from typing import Any, Dict, List, Optional
 
+from .engine import AgentBrain, AgentReply, AgentTurnError, MockAgent
+
 httpx: Any
 try:  # httpx is optional at import so `mock` keeps working without it
     import httpx
 except ImportError:  # pragma: no cover - httpx is a declared project dependency
     httpx = None
-
-from .engine import AgentBrain, AgentReply, AgentTurnError, MockAgent
 
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 
