@@ -285,6 +285,19 @@ cd apps/console && npm run build
 
 [Browse all projects →](../Mullassery-profile)
 
+## Privacy declaration
+
+[`privacy/processing.yaml`](privacy/processing.yaml) declares what this software
+does with personal data, in [PyPrivacyCore](https://github.com/Mullassery/PyPrivacyCore)
+format: data categories, purposes, sources, destinations and the legal basis
+the code enforces. Decisions that belong to whoever deploys it (controller,
+assessments, processors, transfer mechanisms) are left as `TODO`. CI runs
+`pyprivacycore validate privacy/` on every push. A deployment fills the
+`TODO`s and runs `pyprivacycore validate --deployment`.
+[PyDSR](https://github.com/Mullassery/PyDSR) reads the same file
+(`pydsr new --registry`) to decide which systems a data-subject request must
+reach.
+
 ## License
 
 Licensed under the MIT License (workspace-wide).

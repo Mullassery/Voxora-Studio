@@ -1,0 +1,40 @@
+# Processing declaration (PyPrivacyCore format).
+#
+# This states what the software does with personal data as shipped. Values
+# starting with TODO are decisions for whoever deploys it: the controller, the
+# legitimate interests assessment, processors and transfer mechanisms. CI runs
+# `pyprivacycore validate privacy/`, which reports each TODO as a warning. A
+# deployment copies this file, fills the TODOs, defines the named retention
+# policies and runs `pyprivacycore validate --deployment`. A clean run means
+# the declaration is complete, not that the processing is lawful.
+
+processing_activities:
+  - id: voxora_outbound_calls
+    repository: Voxora-Studio
+    controller: "TODO(controller): who deploys Voxora"
+    description: >-
+      Outbound AI voice calls to contacts imported from a CRM or an audience.
+      Every dial is checked against the latest consent.v1 record for
+      marketing_calls and the suppression list. Calls produce transcripts;
+      recordings stay with the telephony provider and Voxora stores their
+      reference. Data-subject requests arrive from PyDSR
+      (POST /api/v1/dsr/tasks); provider-held recordings are reported for
+      deletion at the provider.
+    data_categories: [direct_identifier, contact, consent, communications, voice]
+    data_subject_categories: [customers, prospects]
+    purposes: [marketing_calls]
+    legal_basis: {type: consent}
+    sources: [Squid-CRM, audience imports, CRM sync]
+    destinations: [Squid-CRM]
+    recipients: [telephony provider, speech and language model providers]
+    processors:
+      - {name: "TODO(controller): telephony provider", dpa_reference: "TODO(controller)"}
+      - {name: "TODO(controller): speech and language model providers", dpa_reference: "TODO(controller)"}
+    retention: {policy: voxora_calls}
+    international_transfers:
+      possible: true
+      destination: "TODO(controller): depends on the providers configured"
+      mechanism: "TODO(controller)"
+    profiling: {enabled: false}
+    security:
+      access_control: API tokens with roles
