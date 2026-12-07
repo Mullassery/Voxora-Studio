@@ -157,16 +157,17 @@ into a silent call.
 1. *Round-trip latency.* Each turn goes Voxora → webhook → bridge host →
    PyInterviewBot `sessions.turn` (an LLM call, probably the largest share) →
    instruction back to Voxora. G2 should measure each leg.
-2. *A one-turn lag in the design.* `LiveTurnEngine.finish_stream` speaks pending
-   instructions only at a turn boundary, and the bridge learns of an answer
-   from `turn_completed`, which fires after that boundary. So PyInterviewBot's
-   reply to answer N waits until the candidate speaks and pauses again: the
-   candidate answers, hears silence, says "hello?", and only then hears the
-   follow-up. (`test_bridge_agent.py` posts the instruction *before* the turn,
-   so the tests don't show this.) Fix before any live bridge interview, either:
-   - speak an instruction as soon as it arrives while the caller is silent, or
-   - drop the round trip: run PyInterviewBot's interview template inside
-     Voxora's loop through `/ai/decide`.
+2. *A one-turn lag* (fixed). Voice-runtime used to speak instructions only at
+   the next turn boundary, which for a bridge reply meant after the candidate
+   spoke again. Bridge-mode sessions now speak an instruction as soon as it
+   arrives (`LiveTurnEngine.speak_pending_now`, called from
+   `POST /voice-sessions/{id}/instructions`, which returns
+   `applied: true` and `spoken_instruction_ids`). The opening question is heard
+   before the first answer, and each follow-up right after the previous answer.
+   Non-bridge sessions keep boundary timing, where an instruction leads into
+   Voxora's own agent reply. The Connect A2A bridge must keep this behaviour:
+   stream an arriving instruction as `AUDIO_RESPONSE_CHUNK`s straight away
+   rather than waiting for the caller's next utterance.
 
 ## Build plan (after the gates)
 

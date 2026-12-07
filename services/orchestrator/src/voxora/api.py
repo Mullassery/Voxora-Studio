@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import threading
 import uuid
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
@@ -202,7 +203,8 @@ def _telephony_capabilities(settings: Any, provider: Optional[str] = None) -> Di
             "mid_call_instructions": True,
             "message": (
                 "Media backend with the live turn loop (M7): mid-call instructions "
-                "are spoken at the next stream boundary; STT/TTS remain deterministic "
+                "are spoken at the next stream boundary (bridge-mode sessions: as soon "
+                "as they arrive, between caller turns); STT/TTS remain deterministic "
                 "simulations the Rust MediaBridge mounts behind the MediaTransport seam."
             ),
         }
@@ -394,6 +396,16 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     app = FastAPI(title="Voxora Studio", version=__version__, lifespan=lifespan)
+    # Serialises the live-loop writers of one voice session (a /turns
+    # request and an instruction spoken on arrival) so an instruction is
+    # never drained twice or interleaved with a transcript write.
+    session_locks: Dict[str, threading.Lock] = {}
+    session_locks_guard = threading.Lock()
+
+    def _session_lock(session_id: str) -> threading.Lock:
+        with session_locks_guard:
+            return session_locks.setdefault(session_id, threading.Lock())
+
     app.state.settings = settings
     app.state.db = database_from_settings(settings)
     app.state.secret_box = SecretBox(settings.secret_key)
@@ -1175,10 +1187,37 @@ def create_app(
             "voice_session.instruction_received",
             {"instruction_id": payload.instruction_id, "type": payload.type},
         )
+        spoken_ids: List[str] = []
+        bridge_mode = bool((session.get("session_metadata") or {}).get("bridge_mode", False))
+        if bridge_mode and session.get("status") == "in_flight":
+            # Bridge mode: the agent is silent and the caller is waiting for
+            # the bridge's reply, so speak it now. Queuing it for the next
+            # stream boundary would play it only after the caller spoke again.
+            from voxora_ai import engine as ai_engine
+
+            from .voice_turn_loop import LiveTurnEngine, VoiceTurnLoopError
+
+            with _session_lock(session_id):
+                engine = LiveTurnEngine(
+                    app.state.db,
+                    principal.tenant_id,
+                    session_id,
+                    ai_engine.SilentBridgeAgent(),  # speaks nothing; no turn runs
+                    settings=app.state.settings,
+                    resumed=True,
+                )
+                try:
+                    spoken_ids = engine.speak_pending_now()
+                except VoiceTurnLoopError:
+                    spoken_ids = []
+            if spoken_ids:
+                row = {**row, "status": "spoken"}
         return {
             "instruction": row,
             "provider_capabilities": capabilities,
-            "applied": False,
+            # A repeated POST of an already-spoken instruction reports it applied.
+            "applied": payload.instruction_id in spoken_ids or row.get("status") == "spoken",
+            "spoken_instruction_ids": spoken_ids,
             "recorded": True,
         }
 
@@ -1250,14 +1289,15 @@ def create_app(
             resumed=session["status"] == "in_flight",
             agent_state=(session.get("session_metadata") or {}).get("agent_state"),
         )
-        if session["status"] in {"created", "queued"}:
-            engine.start()
-        for delta in payload.deltas:
-            engine.ingest_delta(delta)
-        try:
-            result = engine.finish_stream()
-        except VoiceTurnLoopError as error:
-            raise ApiError(409, str(error), "session_not_active") from None
+        with _session_lock(session_id):
+            if session["status"] in {"created", "queued"}:
+                engine.start()
+            for delta in payload.deltas:
+                engine.ingest_delta(delta)
+            try:
+                result = engine.finish_stream()
+            except VoiceTurnLoopError as error:
+                raise ApiError(409, str(error), "session_not_active") from None
         if result.ended or result.terminated is not None:
             from .voice_sessions import dispatch_pending_webhooks
 

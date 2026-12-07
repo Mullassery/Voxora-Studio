@@ -26,7 +26,11 @@ Honesty contract, matching the codebase's simulation-only pattern:
   for the media backend since this slice) become actionable: at each stream
   boundary pending instructions are drained and SPOKEN ahead of the agent
   reply, so the injected text appears in the spoken content and the
-  transcript with `source: "instruction"`.
+  transcript with `source: "instruction"`. Bridge-mode sessions (silent
+  agent) are the exception: the instruction endpoint speaks them on arrival
+  via `speak_pending_now()`, because there the caller is waiting on the
+  external bridge's reply and the next boundary only comes after the caller
+  speaks again.
 * Sole-writer: every state advance goes through the Database methods that are
   the sole writer of voice-session state (`update_voice_session`,
   `record_voice_session_event`, `settle_voice_session`), and the M6 budget
@@ -281,20 +285,7 @@ class LiveTurnEngine:
         )
         from .voice_sessions import record_and_dispatch_event
 
-        for instruction in instructions:
-            record_and_dispatch_event(
-                self.db,
-                self._settings,
-                self.tenant_id,
-                self.session_id,
-                INSTRUCTION_SPOKEN_EVENT,
-                {"instruction_id": instruction["instruction_id"], "type": instruction["type"]},
-            )
-            # Durably mark spoken so a fresh engine (next request) never
-            # re-drains it — engine-local dedupe alone is per-instance.
-            self.db.mark_session_instruction_spoken(
-                self.tenant_id, self.session_id, instruction["instruction_id"]
-            )
+        self._mark_instructions_spoken(instructions)
         record_and_dispatch_event(
             self.db,
             self._settings,
@@ -315,6 +306,45 @@ class LiveTurnEngine:
             self._settle("completed", True)
             self._done = True
         return result
+
+    def speak_pending_now(self) -> List[str]:
+        """Speak pending instructions immediately, between caller turns.
+
+        For bridge-mode sessions: the agent is silent, so the caller is
+        waiting on the external bridge's reply. Holding it until the next
+        stream boundary would only play it after the caller spoke again (a
+        one-turn lag). This runs no agent turn, emits no `turn_completed`
+        and does not advance the turn count: it is the same speech
+        `finish_stream` would produce, delivered as soon as it arrives.
+        Returns the ids of the instructions it spoke.
+        """
+        if self._done:
+            raise VoiceTurnLoopError("the live call is already over")
+        instructions = self._drain_pending_instructions()
+        if not instructions:
+            return []
+        segments = [instruction["text"] for instruction in instructions]
+        self._persist_turn("", instructions, segments)
+        self._mark_instructions_spoken(instructions)
+        return [instruction["instruction_id"] for instruction in instructions]
+
+    def _mark_instructions_spoken(self, instructions: List[Dict[str, Any]]) -> None:
+        from .voice_sessions import record_and_dispatch_event
+
+        for instruction in instructions:
+            record_and_dispatch_event(
+                self.db,
+                self._settings,
+                self.tenant_id,
+                self.session_id,
+                INSTRUCTION_SPOKEN_EVENT,
+                {"instruction_id": instruction["instruction_id"], "type": instruction["type"]},
+            )
+            # Durably mark spoken so a fresh engine (next request) never
+            # re-drains it — engine-local dedupe alone is per-instance.
+            self.db.mark_session_instruction_spoken(
+                self.tenant_id, self.session_id, instruction["instruction_id"]
+            )
 
     # ------------------------------------------------------------ lifecycle
     def start(self) -> TurnResult:

@@ -104,17 +104,24 @@ def test_bridge_mode_speaks_only_instructions(
     monkeypatch.setattr("voxora.voice_sessions.TRANSPORT", capture(delivered))
     body = create_live_session(voice_runtime_client, agent_extra={"bridge_mode": True})
     session_id = body["session_id"]
-    voice_runtime_client.post(
+    posted = voice_runtime_client.post(
         f"/api/v1/voice-sessions/{session_id}/instructions",
         json={"instruction_id": "i1", "type": "speak", "text": "Tell me about a hard bug"},
         headers=HEADERS,
-    )
+    ).json()
+    # Spoken on arrival: the caller hears the question before answering it.
+    assert posted["applied"] is True and posted["spoken_instruction_ids"] == ["i1"]
     turn = voice_runtime_client.post(
         f"/api/v1/voice-sessions/{session_id}/turns",
         json={"deltas": ["I debugged one"]},
         headers=HEADERS,
     ).json()["turn"]
-    assert turn["spoken_segments"] == ["Tell me about a hard bug"]
+    assert turn["spoken_segments"] == []  # the silent agent adds nothing
+    entries = _transcript(voice_runtime_client, session_id)
+    assert [(e["role"], e["text"]) for e in entries] == [
+        ("agent", "Tell me about a hard bug"),
+        ("user", "I debugged one"),
+    ]
 
 
 def test_default_mode_still_speaks_mock_script(voice_runtime_client: TestClient) -> None:
@@ -159,17 +166,12 @@ def test_validated_bridge_mode_wins_over_conflicting_metadata(
     )
     assert body["session_metadata"]["bridge_mode"] is True
     session_id = body["session_id"]
-    voice_runtime_client.post(
+    posted = voice_runtime_client.post(
         f"/api/v1/voice-sessions/{session_id}/instructions",
         json={"instruction_id": "i-conflict", "type": "speak", "text": "Tell me about a hard bug"},
         headers=HEADERS,
-    )
-    turn = voice_runtime_client.post(
-        f"/api/v1/voice-sessions/{session_id}/turns",
-        json={"deltas": ["I debugged one"]},
-        headers=HEADERS,
-    ).json()["turn"]
-    assert turn["spoken_segments"] == ["Tell me about a hard bug"]
+    ).json()
+    assert posted["applied"] is True  # bridge mode: spoken on arrival
 
 
 def test_bridge_mode_never_ends_call_on_its_own(voice_runtime_client: TestClient) -> None:
@@ -193,6 +195,83 @@ def test_bridge_mode_never_ends_call_on_its_own(voice_runtime_client: TestClient
     )
     assert terminated.status_code == 200, terminated.text
     assert terminated.json()["status"] == "terminated"
+
+
+def _transcript(client: TestClient, session_id: str) -> "List[Dict[str, Any]]":
+    return client.get(f"/api/v1/voice-sessions/{session_id}/transcript", headers=HEADERS).json()[
+        "entries"
+    ]
+
+
+def test_bridge_reply_is_heard_before_the_next_answer(voice_runtime_client: TestClient) -> None:
+    """The one-turn lag: a bridge reply posted after turn_completed must be
+    spoken right away, not held until the caller speaks and pauses again."""
+    body = create_live_session(
+        voice_runtime_client, external_session_id="bridge_no_lag", agent_extra={"bridge_mode": True}
+    )
+    session_id = body["session_id"]
+    script = [
+        ("q1", "Tell me about a hard bug", "A race in the cache"),
+        ("q2", "How did you find it?", "Logging and a repro"),
+    ]
+    for instruction_id, question, answer in script:
+        posted = voice_runtime_client.post(
+            f"/api/v1/voice-sessions/{session_id}/instructions",
+            json={"instruction_id": instruction_id, "type": "speak", "text": question},
+            headers=HEADERS,
+        ).json()
+        assert posted["spoken_instruction_ids"] == [instruction_id]
+        voice_runtime_client.post(
+            f"/api/v1/voice-sessions/{session_id}/turns", json={"deltas": [answer]}, headers=HEADERS
+        )
+    entries = _transcript(voice_runtime_client, session_id)
+    assert [e["text"] for e in entries] == [
+        "Tell me about a hard bug",
+        "A race in the cache",
+        "How did you find it?",
+        "Logging and a repro",
+    ]
+    assert entries[0]["source"] == "instruction" and entries[0]["instruction_id"] == "q1"
+    db = voice_runtime_client.app.state.db
+    types = [e["event_type"] for e in db.list_voice_session_events("tenant-a", session_id)]
+    assert types.count("voice_session.instruction_spoken") == 2
+    # Speaking on arrival is not a caller turn: only the opening line and
+    # the two answers count as turns.
+    assert types.count("voice_session.turn_completed") == 3
+
+
+def test_repeated_instruction_post_is_not_spoken_twice(voice_runtime_client: TestClient) -> None:
+    body = create_live_session(
+        voice_runtime_client, external_session_id="bridge_repeat", agent_extra={"bridge_mode": True}
+    )
+    session_id = body["session_id"]
+    payload = {"instruction_id": "q1", "type": "speak", "text": "Tell me about a hard bug"}
+    first = voice_runtime_client.post(
+        f"/api/v1/voice-sessions/{session_id}/instructions", json=payload, headers=HEADERS
+    ).json()
+    again = voice_runtime_client.post(
+        f"/api/v1/voice-sessions/{session_id}/instructions", json=payload, headers=HEADERS
+    ).json()
+    assert first["spoken_instruction_ids"] == ["q1"]
+    assert again["spoken_instruction_ids"] == [] and again["applied"] is True
+    assert [e["text"] for e in _transcript(voice_runtime_client, session_id)] == [
+        "Tell me about a hard bug"
+    ]
+
+
+def test_non_bridge_instruction_still_waits_for_the_boundary(voice_runtime_client: TestClient) -> None:
+    body = create_live_session(voice_runtime_client, external_session_id="plain_boundary")
+    session_id = body["session_id"]
+    posted = voice_runtime_client.post(
+        f"/api/v1/voice-sessions/{session_id}/instructions",
+        json={"instruction_id": "n1", "type": "speak", "text": "One more thing"},
+        headers=HEADERS,
+    ).json()
+    assert posted["applied"] is False and posted["spoken_instruction_ids"] == []
+    turn = voice_runtime_client.post(
+        f"/api/v1/voice-sessions/{session_id}/turns", json={"deltas": ["yes"]}, headers=HEADERS
+    ).json()["turn"]
+    assert turn["spoken_segments"] == ["One more thing", _MOCK_SCRIPT[1]]
 
 
 def test_bridge_mode_with_openrouter_rejected() -> None:
