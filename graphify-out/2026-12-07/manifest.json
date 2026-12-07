@@ -24,14 +24,14 @@
     "semantic_hash": ""
   },
   "apps/console/src/generated/apiTypes.ts": {
-    "mtime": 1796615229.2972467,
-    "seen": 1796615479.393267,
-    "ast_hash": "577ba0718e0f7d8a67e9438866514469",
+    "mtime": 1796616216.1029105,
+    "seen": 1796616219.5600011,
+    "ast_hash": "e5b941208b079b9e05841527f2aaf972",
     "semantic_hash": ""
   },
   "apps/console/src/generated/paths.ts": {
-    "mtime": 1796615229.297703,
-    "seen": 1796615479.3932679,
+    "mtime": 1796616216.1034365,
+    "seen": 1796616219.560002,
     "ast_hash": "0d52a94351ffb7e3c47f92af03109107",
     "semantic_hash": ""
   },
@@ -210,15 +210,15 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/api.py": {
-    "mtime": 1796615070.8085253,
-    "seen": 1796615479.3932989,
-    "ast_hash": "c9b2b71a16235f9ce31dd08600b0ab16",
+    "mtime": 1796617098.4090865,
+    "seen": 1796617170.00223,
+    "ast_hash": "d5abd20a6029ad56a945553b02020624",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/campaign.py": {
-    "mtime": 1796615039.0181923,
-    "seen": 1796615479.393302,
-    "ast_hash": "db8b6e50106595fcce7434635620c00e",
+    "mtime": 1796615993.2948687,
+    "seen": 1796616219.5600178,
+    "ast_hash": "c16732c85d9e116197a5c04d41791fcb",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/config.py": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/db.py": {
-    "mtime": 1796615039.018785,
-    "seen": 1796615479.393311,
-    "ast_hash": "86e1f0760e386b52f2de545bbeee94c1",
+    "mtime": 1796615919.9162362,
+    "seen": 1796616219.560021,
+    "ast_hash": "48b5e7f9a7e3759bc073bd5d3dd9d906",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/eligibility.py": {
@@ -282,9 +282,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/models.py": {
-    "mtime": 1796615067.5683236,
-    "seen": 1796615479.3933141,
-    "ast_hash": "77d1d974fd30e83ccfdfcd9a9ce68c79",
+    "mtime": 1796615919.9157977,
+    "seen": 1796616219.560023,
+    "ast_hash": "ec541a10abfbdbbefaaa3f9fc4846749",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/observability.py": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/voice_turn_loop.py": {
-    "mtime": 1795334436.8323002,
-    "seen": 1795334570.702612,
-    "ast_hash": "8a4eae3a3fb06b9ca221509c6f0a38ff",
+    "mtime": 1796617098.409259,
+    "seen": 1796617170.002246,
+    "ast_hash": "8947cba18f2dde847854e8a5b4d49731",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/worker.py": {
@@ -840,9 +840,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/tests/test_bridge_agent.py": {
-    "mtime": 1795334998.5895855,
-    "seen": 1795335018.657511,
-    "ast_hash": "e3dc0df033abcf797d97d6c69f020489",
+    "mtime": 1796617083.5459335,
+    "seen": 1796617170.002251,
+    "ast_hash": "1af1769e6d2cb59bf0dc56878fc28d8b",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/telephony/amazon_connect.py": {
@@ -870,9 +870,9 @@
     "semantic_hash": ""
   },
   "docs/amazon-connect.md": {
-    "mtime": 1796615406.062259,
-    "seen": 1796615479.393383,
-    "ast_hash": "1ac97d9e4a9548b1ac19df8d5cfa28a4",
+    "mtime": 1796616875.50641,
+    "seen": 1796616952.288822,
+    "ast_hash": "ae59fc97693c3be56314749801152996",
     "semantic_hash": ""
   },
   "apps/console/src/Telephony.tsx": {
@@ -885,6 +885,18 @@
     "mtime": 1796615475.1705508,
     "seen": 1796615479.393357,
     "ast_hash": "75aff060a4eaef2f0de93a6e1b086096",
+    "semantic_hash": ""
+  },
+  "services/orchestrator/tests/test_voice_session_providers.py": {
+    "mtime": 1796616850.4489484,
+    "seen": 1796616952.288817,
+    "ast_hash": "3917ba90a6615d3624396015483bf7aa",
+    "semantic_hash": ""
+  },
+  "docs/amazon-connect-media-bridge.md": {
+    "mtime": 1796617098.4093952,
+    "seen": 1796617170.002267,
+    "ast_hash": "404138c6839de7dcf386c9dd0a11e699",
     "semantic_hash": ""
   }
 }

@@ -24,14 +24,14 @@
     "semantic_hash": ""
   },
   "apps/console/src/generated/apiTypes.ts": {
-    "mtime": 1796616216.1029105,
-    "seen": 1796616219.5600011,
-    "ast_hash": "e5b941208b079b9e05841527f2aaf972",
+    "mtime": 1796634052.5471294,
+    "seen": 1796634221.859106,
+    "ast_hash": "a294a5127873ffbbe059d4338b8c19b5",
     "semantic_hash": ""
   },
   "apps/console/src/generated/paths.ts": {
-    "mtime": 1796616216.1034365,
-    "seen": 1796616219.560002,
+    "mtime": 1796634052.5475583,
+    "seen": 1796634221.859107,
     "ast_hash": "0d52a94351ffb7e3c47f92af03109107",
     "semantic_hash": ""
   },
@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/api.py": {
-    "mtime": 1796615919.915335,
-    "seen": 1796616219.560016,
-    "ast_hash": "0474e30aac09a46d2a273abfbc1ce31c",
+    "mtime": 1796633851.2687,
+    "seen": 1796634221.859124,
+    "ast_hash": "412e7a54525006e79aecfe4b073118a5",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/campaign.py": {
@@ -282,9 +282,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/models.py": {
-    "mtime": 1796615919.9157977,
-    "seen": 1796616219.560023,
-    "ast_hash": "ec541a10abfbdbbefaaa3f9fc4846749",
+    "mtime": 1796633809.5742538,
+    "seen": 1796634221.8591318,
+    "ast_hash": "05cefabdefcd5b330428fa831cbbe04d",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/observability.py": {
@@ -384,9 +384,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/voice_sessions.py": {
-    "mtime": 1795337437.2356641,
-    "seen": 1795337564.175575,
-    "ast_hash": "519ebc16ee61d9032221c6db1d63df5f",
+    "mtime": 1796633846.4697106,
+    "seen": 1796634221.859143,
+    "ast_hash": "bdd16dbf62218ecc3cb58893f00852da",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/voice_turn_detection.py": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/voice_turn_loop.py": {
-    "mtime": 1795334436.8323002,
-    "seen": 1795334570.702612,
-    "ast_hash": "8a4eae3a3fb06b9ca221509c6f0a38ff",
+    "mtime": 1796633835.3367765,
+    "seen": 1796634221.859144,
+    "ast_hash": "734097e701d0f7b98f5ddd2b00a9d192",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/worker.py": {
@@ -840,9 +840,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/tests/test_bridge_agent.py": {
-    "mtime": 1795334998.5895855,
-    "seen": 1795335018.657511,
-    "ast_hash": "e3dc0df033abcf797d97d6c69f020489",
+    "mtime": 1796617083.5459335,
+    "seen": 1796617170.002251,
+    "ast_hash": "1af1769e6d2cb59bf0dc56878fc28d8b",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/telephony/amazon_connect.py": {
@@ -870,9 +870,9 @@
     "semantic_hash": ""
   },
   "docs/amazon-connect.md": {
-    "mtime": 1796616215.6978078,
-    "seen": 1796616219.560058,
-    "ast_hash": "091334b3801c43cfb1c1b3f97a1f0803",
+    "mtime": 1796616875.50641,
+    "seen": 1796616952.288822,
+    "ast_hash": "ae59fc97693c3be56314749801152996",
     "semantic_hash": ""
   },
   "apps/console/src/Telephony.tsx": {
@@ -888,15 +888,21 @@
     "semantic_hash": ""
   },
   "services/orchestrator/tests/test_voice_session_providers.py": {
-    "mtime": 1796615993.2980247,
-    "seen": 1796616219.560052,
-    "ast_hash": "0f214d8d64f34b820f66683506185acd",
+    "mtime": 1796616850.4489484,
+    "seen": 1796616952.288817,
+    "ast_hash": "3917ba90a6615d3624396015483bf7aa",
     "semantic_hash": ""
   },
   "docs/amazon-connect-media-bridge.md": {
-    "mtime": 1796616209.1174839,
-    "seen": 1796616219.5600572,
-    "ast_hash": "a049b3a1ff382c62426c40d3848e86c6",
+    "mtime": 1796634047.2272422,
+    "seen": 1796634221.859172,
+    "ast_hash": "afc9f890aa4442f44a22cfc5cad2e8e7",
+    "semantic_hash": ""
+  },
+  "services/orchestrator/tests/test_keypad_and_handoff.py": {
+    "mtime": 1796633940.6951995,
+    "seen": 1796634221.859154,
+    "ast_hash": "20490fc9bb21df955ae280fec66ac516",
     "semantic_hash": ""
   }
 }
