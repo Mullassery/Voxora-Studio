@@ -128,3 +128,6 @@ Also still open: provider settings are per deployment (environment), not per
 tenant. Editing them from the console would need tenant-scoped storage
 encrypted with `SecretBox`, so the Telephony screen is read-only for now.
 Voice sessions choose their provider with `telephony_provider` (default when omitted).
+Bridge-mode sessions (`agent.bridge_mode`) need mid-call instructions, so
+they are refused (`422 bridge_mode_unsupported`) on Connect and Twilio until
+the media bridge exists.

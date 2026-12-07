@@ -877,6 +877,23 @@ def create_app(
                 f"Telephony provider '{provider}' is not enabled in this deployment",
                 "provider_unavailable",
             )
+        if payload.agent.bridge_mode:
+            # Bridge mode speaks ONLY injected instructions (the opening
+            # question included). On a provider that cannot accept them the
+            # candidate would be dialled into a silent call, so refuse before
+            # any session/call row exists or a carrier is contacted.
+            bridge_capabilities = _telephony_capabilities(app.state.settings, provider)
+            if not bridge_capabilities.get("mid_call_instructions"):
+                raise ApiError(
+                    422,
+                    (
+                        f"Bridge mode needs mid-call instructions, which provider "
+                        f"'{provider}' does not support yet; use voice-runtime or "
+                        "omit bridge_mode."
+                    ),
+                    "bridge_mode_unsupported",
+                    details={"provider_capabilities": bridge_capabilities},
+                )
         from .config import LIVE_TELEPHONY_PROVIDERS
 
         session_live = bool(app.state.settings.allow_live_calls) and provider in LIVE_TELEPHONY_PROVIDERS

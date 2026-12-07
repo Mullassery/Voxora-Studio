@@ -95,7 +95,8 @@ Voxora campaign / PyInterviewBot interview
    don't send traces.** Builds on `observability.py`.
 7. **Capabilities:** once the bridge works, Connect voice sessions report
    `mid_call_instructions: true`. Today `POST /voice-sessions/{id}/instructions`
-   returns 409 for Connect, as it does for Twilio.
+   returns 409 for Connect, as it does for Twilio, and creating a bridge-mode
+   session on either returns `422 bridge_mode_unsupported`.
 
 ## Validation gates (before building past the codec)
 
@@ -117,27 +118,55 @@ transfer). Option A still covers inbound (phase 7) and handoff.
   `telephony_provider`. `voxora-sdk` and `VoxoraInterviewBridge` pass it
   through, and PyInterviewBot's `voxora_client` reads
   `PYINTERVIEWBOT_VOXORA_TELEPHONY_PROVIDER` (overridable per call).
-- An interview can ring the candidate from the employer's own Amazon Connect
-  number. The call's outcome comes back through the same voice-session events
+- A non-bridge interview (PyInterviewBot's `voxora_client`) can ring the
+  candidate from the employer's own Amazon Connect number. The call's outcome comes back through the same voice-session events
   and webhooks PyInterviewBot already uses.
 - Fixed while adding this: when a carrier reported the end of a voice-session
   call, the session settled but the call row stayed at "dialing" (Twilio and
   Connect alike). The call row is now closed too.
 
-**After phase 4 / 5:**
+**Not available yet: bridge mode on Connect or Twilio.** `VoxoraInterviewBridge`
+(bridge mode) speaks *only* through mid-call instructions: the opening question
+and every reply are posted to `/instructions`. Only voice-runtime accepts them
+today, so `POST /api/v1/voice-sessions` with `agent.bridge_mode: true` on any
+other provider returns `422 bridge_mode_unsupported` before a session exists
+or a carrier is contacted. Without that check the candidate would be dialled
+into a silent call.
+
+**After phase 4 (media bridge):**
 - Live spoken interviews over Connect, with barge-in.
-- `session_instruction` (follow-up questions injected mid-call) works for
-  Connect sessions instead of returning 409.
-- Keypad answers (`DTMF_INPUT_COMPLETE`), e.g. "press 1 to confirm your
-  availability".
-- Recruiter handoff: `FINISH ESCALATE` → the employer's queue.
+- Connect sessions report `mid_call_instructions: true`, which makes bridge mode
+  possible: the opening question, follow-ups and replies all go through
+  instructions. The bridge-mode check above then lets Connect through.
+
+**Needs more than the bridge** (new Voxora APIs plus PyInterviewBot changes):
+- **Keypad answers**, e.g. "press 1 to confirm your availability". The bridge
+  receives `DTMF_INPUT_COMPLETE`, but Voxora has no DTMF event to pass it on,
+  and `VoxoraInterviewBridge.handle_webhook` only acts on
+  `voice_session.turn_completed`. Needs a voice-session event carrying the
+  digits and PyInterviewBot code to interpret them.
+- **Recruiter handoff** (phase 5). Instruction `type` is free text and only
+  `speak` does anything; there is no escalate API. Needs a Voxora escalate
+  action that ends the A2A session with `FINISH ESCALATE`, a way for
+  PyInterviewBot to request it, and an Escalate branch in the employer's
+  contact flow that transfers to a queue.
 - Phase 6: recordings and Contact Lens transcripts attached as scoring
   evidence. Phase 7: candidates call in to start an interview.
 
-**Latency note for bridge mode:** PyInterviewBot's bridge decides each turn by
-webhook → PyInterviewBot → instruction back to Voxora. Over a live call that
-round trip adds to response time. G2 should measure it; if it's too slow, use
-`/ai/decide` with PyInterviewBot's interview template inside Voxora's loop.
+**Bridge-mode response timing (two separate problems):**
+1. *Round-trip latency.* Each turn goes Voxora → webhook → bridge host →
+   PyInterviewBot `sessions.turn` (an LLM call, probably the largest share) →
+   instruction back to Voxora. G2 should measure each leg.
+2. *A one-turn lag in the design.* `LiveTurnEngine.finish_stream` speaks pending
+   instructions only at a turn boundary, and the bridge learns of an answer
+   from `turn_completed`, which fires after that boundary. So PyInterviewBot's
+   reply to answer N waits until the candidate speaks and pauses again: the
+   candidate answers, hears silence, says "hello?", and only then hears the
+   follow-up. (`test_bridge_agent.py` posts the instruction *before* the turn,
+   so the tests don't show this.) Fix before any live bridge interview, either:
+   - speak an instruction as soon as it arrives while the caller is silent, or
+   - drop the round trip: run PyInterviewBot's interview template inside
+     Voxora's loop through `/ai/decide`.
 
 ## Build plan (after the gates)
 

@@ -128,3 +128,53 @@ def test_instruction_capabilities_follow_the_session_provider(client, settings) 
     )
     assert response.status_code == 409
     assert "amazon-connect" in response.json()["error"]["message"]
+
+
+def _bridge_payload(agent_id: str, external_session_id: str, **kw):
+    payload = _session_payload(agent_id, external_session_id, **kw)
+    payload["agent"] = {**payload["agent"], "bridge_mode": True}
+    return payload
+
+
+def test_bridge_mode_on_connect_is_refused_before_dialing(client, settings) -> None:
+    # Bridge mode speaks only injected instructions; Connect cannot take them
+    # yet, so a live interview would ring the candidate into silence.
+    adapter = _enable_connect(client, settings, live=True)
+    agent_id = _seed_agent(client)
+    _grant_consent(client, "+15551234567")
+    response = client.post(
+        "/api/v1/voice-sessions",
+        json=_bridge_payload(agent_id, "bridge_connect", telephony_provider="amazon-connect"),
+        headers=HEADERS,
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "bridge_mode_unsupported"
+    assert "amazon-connect" in error["message"]
+    assert adapter.transport.requests == []  # AWS never contacted
+    assert (
+        client.app.state.db.get_voice_session_by_external("tenant-a", "pyinterviewbot", "bridge_connect")
+        is None
+    )
+
+
+def test_bridge_mode_on_default_mock_provider_is_refused(client) -> None:
+    agent_id = _seed_agent(client)
+    _grant_consent(client, "+15551234567")
+    response = client.post(
+        "/api/v1/voice-sessions", json=_bridge_payload(agent_id, "bridge_mock"), headers=HEADERS
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "bridge_mode_unsupported"
+
+
+def test_non_bridge_session_on_connect_still_allowed(client, settings) -> None:
+    _enable_connect(client, settings, live=False)
+    agent_id = _seed_agent(client)
+    _grant_consent(client, "+15551234567")
+    response = client.post(
+        "/api/v1/voice-sessions",
+        json=_session_payload(agent_id, "plain_connect", telephony_provider="amazon-connect"),
+        headers=HEADERS,
+    )
+    assert response.status_code in (200, 201)
