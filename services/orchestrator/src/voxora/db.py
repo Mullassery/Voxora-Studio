@@ -502,7 +502,56 @@ CREATE TABLE IF NOT EXISTS ai_usage (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ai_usage_tenant ON ai_usage(tenant_id, created_at);
+
+-- Data-subject requests (PyDSR dsr-task.v1). Erased people leave only a
+-- keyed fingerprint of their phone or email, so they are never re-imported
+-- or re-dialled. The log holds request ids and outcome codes, never PII.
+CREATE TABLE IF NOT EXISTS erased_subjects (
+    tenant_id TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    erased_at TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, fingerprint)
+);
+
+CREATE TABLE IF NOT EXISTS dsr_task_log (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    request_type TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    detail TEXT,
+    contacts INTEGER NOT NULL DEFAULT 0,
+    at TEXT NOT NULL
+);
 """
+
+
+class ErasedSubject(ValueError):
+    """The phone or email belongs to someone erased by a data-subject request."""
+
+    def __init__(self) -> None:
+        super().__init__("erased_subject")
+
+
+def erasure_fingerprint(tenant_id: str, kind: str, value: str) -> Optional[str]:
+    """Tombstone key for an erased phone or email. Phones keep a leading +
+    and digits only; emails are trimmed and lowercased."""
+    import hashlib
+    import re
+
+    raw = (value or "").strip()
+    if kind == "phone":
+        digits = re.sub(r"\D", "", raw)
+        normalised = ("+" if raw.startswith("+") else "") + digits if digits else ""
+    elif kind == "email":
+        normalised = raw.lower()
+    else:
+        return None
+    if not normalised:
+        return None
+    return hashlib.sha256(f"voxora-erasure:{tenant_id}:{kind}:{normalised}".encode()).hexdigest()
 
 
 class Database:
@@ -1160,6 +1209,8 @@ class Database:
     ) -> Dict[str, Any]:
         now = iso()
         contact_id = new_id("contact")
+        if self.is_erased(tenant_id, phone=values.get("phone", ""), email=values.get("email", "")):
+            raise ErasedSubject()
         with self._write() as connection:
             connection.execute(
                 "INSERT INTO contacts (id, tenant_id, provider, external_id, first_name, last_name,"
@@ -1370,6 +1421,30 @@ class Database:
             row = connection.execute(
                 "SELECT 1 FROM suppression_list WHERE tenant_id=? AND phone=? LIMIT 1",
                 (tenant_id, phone),
+            ).fetchone()
+        return row is not None or self.is_erased(tenant_id, phone=phone)
+
+    def tenant_exists(self, tenant_id: str) -> bool:
+        with self._read() as connection:
+            row = connection.execute("SELECT 1 FROM tenants WHERE id=?", (tenant_id,)).fetchone()
+        return row is not None
+
+    def is_erased(self, tenant_id: str, phone: str = "", email: str = "") -> bool:
+        prints = [
+            fp
+            for fp in (
+                erasure_fingerprint(tenant_id, "phone", phone),
+                erasure_fingerprint(tenant_id, "email", email),
+            )
+            if fp
+        ]
+        if not prints:
+            return False
+        marks = ",".join("?" for _ in prints)
+        with self._read() as connection:
+            row = connection.execute(
+                f"SELECT 1 FROM erased_subjects WHERE tenant_id=? AND fingerprint IN ({marks}) LIMIT 1",
+                (tenant_id, *prints),
             ).fetchone()
         return row is not None
 

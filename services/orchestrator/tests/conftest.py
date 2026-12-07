@@ -43,6 +43,9 @@ _PG_TABLES = [
     "audio_batch_items",
     "audio_batch_jobs",
     "webhook_events",
+    "consent_records",
+    "erased_subjects",
+    "dsr_task_log",
 ]
 
 

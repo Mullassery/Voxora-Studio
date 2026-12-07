@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -17,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
-from . import __version__, consent_records
+from . import __version__, consent_records, dsr
 from .audio_assets import AudioFileStore, AudioGenerationError, generate_asset
 from .audio_batches import (
     AudioBatchEngine,
@@ -30,7 +31,7 @@ from .campaign import CampaignEngine, CampaignError
 from .config import Settings, TenantPrincipal
 from .crm import build_crm_adapter, provider_catalog
 from .crm.sync import sync_connection
-from .db import Database, database_from_settings, iso
+from .db import Database, ErasedSubject, database_from_settings, iso
 from .longform import RunInFlightError, generate_long_form, retry_long_form
 from .models import (
     AgentCreate,
@@ -450,6 +451,13 @@ def create_app(
     async def api_error_handler(request: Request, error: ApiError) -> JSONResponse:
         return JSONResponse(status_code=error.status_code, content=_error_body(error.code, error.message, error.details))
 
+    @app.exception_handler(ErasedSubject)
+    async def erased_subject_handler(request: Request, error: ErasedSubject) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=_error_body("erased_subject", "This phone or email was erased by a data-subject request"),
+        )
+
     @app.exception_handler(HTTPException)
     async def http_error_handler(request: Request, error: HTTPException) -> JSONResponse:
         detail = error.detail
@@ -730,6 +738,9 @@ def create_app(
             seen_external.add(item.external_contact_id)
             if app.state.db.is_suppressed(principal.tenant_id, item.phone):
                 rejected.append({"external_contact_id": item.external_contact_id, "reason": "suppressed_phone"})
+                continue
+            if app.state.db.is_erased(principal.tenant_id, email=item.email or ""):
+                rejected.append({"external_contact_id": item.external_contact_id, "reason": "erased_subject"})
                 continue
             consent_state = "unknown"
             suppressed = False
@@ -1842,6 +1853,33 @@ def create_app(
         if not app.state.db.get_contact(principal.tenant_id, contact_id):
             raise ApiError(404, "Contact not found", "contact_not_found")
         return {"data": app.state.db.consent_record_history(principal.tenant_id, contact_id)}
+
+    # ------------------------------------------------- data-subject requests
+    @app.post("/api/v1/dsr/tasks")
+    async def dsr_task(request: Request, tenant_id: str) -> Dict[str, Any]:
+        """One PyDSR dsr-task.v1 task, signed with VOXORA_DSR_SECRET. Not behind
+        the API token: the signature is the authentication."""
+        secret = app.state.settings.dsr_secret
+        if not secret:
+            raise ApiError(503, "VOXORA_DSR_SECRET is not set", "dsr_disabled")
+        body = await request.body()
+        if not dsr.verify_signature(secret.encode(), request.headers.get(dsr.SIGNATURE_HEADER, ""), body):
+            raise ApiError(401, "Invalid or stale DSR signature", "dsr_signature")
+        try:
+            task = json.loads(body)
+        except ValueError as exc:
+            raise ApiError(422, "Body is not JSON", "invalid_dsr_task") from exc
+        if not isinstance(task, dict) or task.get("schema") != "dsr-task.v1":
+            raise ApiError(422, "Expected a dsr-task.v1 task", "invalid_dsr_task")
+        if not app.state.db.tenant_exists(tenant_id):
+            raise ApiError(404, "Tenant not found", "tenant_not_found")
+        answer, contacts = await asyncio.to_thread(dsr.handle, app.state.db, tenant_id, task)
+        dsr.log(app.state.db, tenant_id, task, answer, contacts)
+        app.state.db.audit(
+            tenant_id, "pydsr", "dsr.task", "dsr_request", str(task.get("request_id") or ""),
+            {"type": task.get("request_type"), "outcome": answer["outcome"], "detail": answer.get("detail"), "contacts": contacts},
+        )
+        return answer
 
     # ---------------------------------------------------------- suppression
     @app.get("/api/v1/suppression")

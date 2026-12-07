@@ -79,6 +79,8 @@ class Settings:
     database_url: Optional[str] = None
     secret_key: str = "development-only-secret-key-change-me"
     outbound_webhook_secret: str = "development-only-outbound-webhook-secret-0123456"
+    # PyDSR task signing secret; unset means the DSR endpoint answers 503.
+    dsr_secret: Optional[str] = None
     webhook_transport: str = "direct"
     webhook_dead_letter_path: Optional[str] = None
     webhook_max_attempts: int = 3
@@ -175,6 +177,7 @@ class Settings:
                 "VOXORA_OUTBOUND_WEBHOOK_SECRET",
                 "development-only-outbound-webhook-secret-0123456",
             ),
+            dsr_secret=os.getenv("VOXORA_DSR_SECRET") or None,
             webhook_transport=os.getenv("VOXORA_WEBHOOK_TRANSPORT", "direct").strip().lower(),
             audio_tts_provider=os.getenv("VOXORA_AUDIO_TTS_PROVIDER", "mock").strip().lower(),
             audio_storage_path=os.getenv("VOXORA_AUDIO_STORAGE_PATH", "data/audio_assets"),

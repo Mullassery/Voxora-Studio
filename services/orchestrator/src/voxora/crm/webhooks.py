@@ -38,13 +38,18 @@ def process_squid_event(
         values["phone"] = normalize_phone(values["phone"])
     except ValueError as error:
         return {"status": "ignored", "reason": str(error), "externalId": contact.external_id}
-    db.upsert_contact(
-        tenant_id,
-        adapter.provider,
-        contact.external_id,
-        values,
-        preserve_consent=True,
-    )
+    from ..db import ErasedSubject
+
+    try:
+        db.upsert_contact(
+            tenant_id,
+            adapter.provider,
+            contact.external_id,
+            values,
+            preserve_consent=True,
+        )
+    except ErasedSubject:
+        return {"status": "ignored", "reason": "erased_subject", "externalId": contact.external_id}
     return {
         "status": "upserted",
         "externalId": contact.external_id,

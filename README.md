@@ -138,6 +138,33 @@ conflicting revision, `422` invalid. `GET` on the same path lists the history.
   `granted`.
 - India's TRAI DND/NCPR registry is a calling rule, not consent; it is not read
   from the record. Keep scrubbing against it with the suppression list.
+
+### Data-subject requests from PyDSR
+
+`POST /api/v1/dsr/tasks?tenant_id=<tenant>` takes one
+[PyDSR](https://github.com/Mullassery/PyDSR) `dsr-task.v1` task and answers
+with PyDSR's outcome. The task must be signed with `VOXORA_DSR_SECRET`
+(`X-DSR-Signature`, 5-minute tolerance). The signature replaces the API token,
+and the endpoint returns `503` while the secret is unset. People are found by
+`phone`, `email`, `contact_id` or the consent `subject_id`.
+
+| Request | What Voxora does |
+|---|---|
+| `access`, `portability` | Exports contacts, consent records, campaign recipients, calls, call events, voice sessions (transcripts and recording references) and session events |
+| `erasure` | In one transaction, deletes the contact, consent records, recipients, calls, call events and latency, voice sessions with their events, instructions, deliveries and checkpoints, and CRM webhook payloads that mention the person. Only a keyed fingerprint of the phone and email is kept. After that, creating or importing the person returns `409 erased_subject`, CRM syncs skip them, and dials are blocked |
+| `restriction`, `objection` | Suppresses the contacts and puts the number on the suppression list, so a CRM re-sync cannot lift it. Lift a restriction with `DELETE /api/v1/suppression/{phone}` |
+| `rectification` | Updates `first_name`, `last_name`, `phone`, `email`, `timezone` or `locale` only |
+
+The task log (`dsr_task_log`) and the audit entry hold request ids and outcome
+codes, never a phone, email or name.
+
+**Not covered:**
+
+- **Recordings held by the telephony provider.** Voxora stores only the
+  reference. When an erased person has recordings, erasure removes the
+  references and answers `pending` with `provider_recordings` (provider and
+  recording id). Delete them at the provider, then record the result in PyDSR.
+- **Database backups and logs outside Voxora's tables.** Erasure does not reach them.
 - `/api/v1/voice/turn/*` — voice-turn engine diagnostics.
 - `/api/v1/audio/*` — generation, assets, variants, long-form generation, and CSV batches.
 - `/api/v1/system/info` — non-secret provider and runtime status.
