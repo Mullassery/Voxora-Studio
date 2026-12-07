@@ -192,6 +192,8 @@ def _telephony_capabilities(settings: Any, provider: Optional[str] = None) -> Di
             "final_on_place": True,
             "transcript": True,
             "mid_call_instructions": False,
+            "dtmf": False,
+            "agent_handoff": False,
             "message": "Mock adapter completes synchronously and cannot accept mid-call instructions.",
         }
     if provider == "voice-runtime":
@@ -201,6 +203,8 @@ def _telephony_capabilities(settings: Any, provider: Optional[str] = None) -> Di
             "final_on_place": True,
             "transcript": True,
             "mid_call_instructions": True,
+            "dtmf": True,
+            "agent_handoff": True,
             "message": (
                 "Media backend with the live turn loop (M7): mid-call instructions "
                 "are spoken at the next stream boundary (bridge-mode sessions: as soon "
@@ -215,6 +219,8 @@ def _telephony_capabilities(settings: Any, provider: Optional[str] = None) -> Di
             "final_on_place": False,
             "transcript": False,
             "mid_call_instructions": False,
+            "dtmf": False,
+            "agent_handoff": False,
             "message": "Twilio Live: statuses settle via callbacks; mid-call instructions need Twilio's speech modification API (not wired in this slice).",
         }
     if provider == "amazon-connect" and settings.allow_live_calls:
@@ -224,6 +230,8 @@ def _telephony_capabilities(settings: Any, provider: Optional[str] = None) -> Di
             "final_on_place": False,
             "transcript": False,
             "mid_call_instructions": False,
+            "dtmf": False,
+            "agent_handoff": False,
             "message": (
                 "Amazon Connect Live: statuses settle via EventBridge contact events; the "
                 "contact flow owns the audio until the Voxora media bridge is built."
@@ -236,6 +244,8 @@ def _telephony_capabilities(settings: Any, provider: Optional[str] = None) -> Di
         "final_on_place": False,
         "transcript": False,
         "mid_call_instructions": False,
+        "dtmf": False,
+        "agent_handoff": False,
         "message": f"Dry-run {label} contract adapter.",
     }
 
@@ -1188,6 +1198,7 @@ def create_app(
             {"instruction_id": payload.instruction_id, "type": payload.type},
         )
         spoken_ids: List[str] = []
+        escalated = False
         bridge_mode = bool((session.get("session_metadata") or {}).get("bridge_mode", False))
         if bridge_mode and session.get("status") == "in_flight":
             # Bridge mode: the agent is silent and the caller is waiting for
@@ -1210,14 +1221,20 @@ def create_app(
                     spoken_ids = engine.speak_pending_now()
                 except VoiceTurnLoopError:
                     spoken_ids = []
+                escalated = engine.escalated
             if spoken_ids:
                 row = {**row, "status": "spoken"}
+            if escalated:
+                from .voice_sessions import dispatch_pending_webhooks
+
+                dispatch_pending_webhooks(app.state.db, app.state.settings, principal.tenant_id, session_id)
         return {
             "instruction": row,
             "provider_capabilities": capabilities,
             # A repeated POST of an already-spoken instruction reports it applied.
             "applied": payload.instruction_id in spoken_ids or row.get("status") == "spoken",
             "spoken_instruction_ids": spoken_ids,
+            "escalated": escalated,
             "recorded": True,
         }
 
@@ -1294,6 +1311,8 @@ def create_app(
                 engine.start()
             for delta in payload.deltas:
                 engine.ingest_delta(delta)
+            if payload.dtmf:
+                engine.ingest_dtmf(payload.dtmf)
             try:
                 result = engine.finish_stream()
             except VoiceTurnLoopError as error:
@@ -1312,6 +1331,8 @@ def create_app(
                 "ended": result.ended,
                 "terminated": result.terminated,
                 "latency_ms": result.latency_ms,
+                "dtmf": result.dtmf,
+                "escalated": result.escalated,
             },
             "session": _voice_session_view(app, principal, session),
         }

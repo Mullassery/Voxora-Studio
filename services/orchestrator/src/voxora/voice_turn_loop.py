@@ -76,6 +76,8 @@ _TURN_STAGE_LATENCY_MS = {
 
 TURN_COMPLETED_EVENT = "voice_session.turn_completed"
 INSTRUCTION_SPOKEN_EVENT = "voice_session.instruction_spoken"
+ESCALATED_EVENT = "voice_session.escalated"
+ESCALATED_DISPOSITION = "escalated"
 
 
 class VoiceTurnLoopError(Exception):
@@ -105,6 +107,8 @@ class TurnResult:
     instruction_ids: List[str] = field(default_factory=list)
     ended: bool = False
     terminated: Optional[str] = None
+    dtmf: Optional[str] = None
+    escalated: bool = False
     latency_ms: Dict[str, float] = field(default_factory=dict)
 
     @property
@@ -115,6 +119,18 @@ class TurnResult:
 
 def _reply_text(reply: Any) -> str:
     return str(getattr(reply, "text", reply or ""))
+
+
+def _until_escalation(
+    instructions: List[Dict[str, Any]],
+) -> "tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]":
+    """Instructions to speak, cut after the first escalate (which is spoken
+    as the handoff line). Anything queued behind it is never spoken: the
+    caller has left the AI by then."""
+    for index, instruction in enumerate(instructions):
+        if instruction.get("type") == "escalate":
+            return instructions[: index + 1], instruction
+    return instructions, None
 
 
 def _reply_ended(reply: Any) -> bool:
@@ -235,6 +251,8 @@ class LiveTurnEngine:
                 else:
                     agent.start()
         self._done = False
+        self._dtmf: Optional[str] = None
+        self._escalated = False
         self.completed_turns = completed_turns
         self._spoken_instruction_ids: set = set()
 
@@ -244,6 +262,12 @@ class LiveTurnEngine:
         if self._done:
             raise VoiceTurnLoopError("the live call is already over")
         self._buffer.append(str(delta))
+
+    def ingest_dtmf(self, digits: str) -> None:
+        """Keypad digits entered during the current utterance (DTMF)."""
+        if self._done:
+            raise VoiceTurnLoopError("the live call is already over")
+        self._dtmf = (self._dtmf or "") + str(digits)
 
     def finish_stream(self) -> TurnResult:
         """Stream boundary: close the buffered utterance, run the turn.
@@ -258,6 +282,7 @@ class LiveTurnEngine:
             raise VoiceTurnLoopError("the live call is already over")
         user_text = " ".join(part for part in (p.strip() for p in self._buffer) if part)
         self._buffer = []
+        dtmf, self._dtmf = self._dtmf, None
 
         breached = self._budget_tick()
         if breached is not None:
@@ -269,13 +294,20 @@ class LiveTurnEngine:
         if not self._started:
             raise VoiceTurnLoopError("the agent has not started; call start() first")
 
-        instructions = self._drain_pending_instructions()
-        reply = self.agent.respond(user_text) if user_text else self.agent.respond("")
+        instructions, escalation = _until_escalation(self._drain_pending_instructions())
+        reply: Any = None
+        if escalation is None:
+            # The agent hears keypad input as a marked line of text, so a
+            # scripted agent or an LLM can act on "press 1 to confirm".
+            agent_input = user_text
+            if dtmf:
+                agent_input = f"{user_text} [keypad: {dtmf}]".strip()
+            reply = self.agent.respond(agent_input)
         segments = [instruction["text"] for instruction in instructions]
-        reply_text = _reply_text(reply)
+        reply_text = _reply_text(reply) if reply is not None else ""
         if reply_text.strip():
             segments.append(reply_text)
-        self._persist_turn(user_text, instructions, segments)
+        self._persist_turn(user_text, instructions, segments, dtmf=dtmf)
         result = self._turn_result(
             turn_index=self.completed_turns,
             user_text=user_text,
@@ -283,6 +315,8 @@ class LiveTurnEngine:
             instruction_ids=[instruction["instruction_id"] for instruction in instructions],
             latency=self._latency(reply),
         )
+        result.dtmf = dtmf
+        result.escalated = escalation is not None
         from .voice_sessions import record_and_dispatch_event
 
         self._mark_instructions_spoken(instructions)
@@ -295,6 +329,10 @@ class LiveTurnEngine:
             self._turn_event_data(result, reply),
         )
         self.completed_turns += 1
+        if escalation is not None:
+            self._escalate(escalation)
+            result.ended = True
+            return result
         self._collect_agent_usage()
         self._persist_agent_state()
         breached = self._budget_tick()
@@ -320,13 +358,44 @@ class LiveTurnEngine:
         """
         if self._done:
             raise VoiceTurnLoopError("the live call is already over")
-        instructions = self._drain_pending_instructions()
+        instructions, escalation = _until_escalation(self._drain_pending_instructions())
         if not instructions:
             return []
         segments = [instruction["text"] for instruction in instructions]
         self._persist_turn("", instructions, segments)
         self._mark_instructions_spoken(instructions)
+        if escalation is not None:
+            self._escalate(escalation)
         return [instruction["instruction_id"] for instruction in instructions]
+
+    @property
+    def escalated(self) -> bool:
+        return self._escalated
+
+    def _escalate(self, instruction: Dict[str, Any]) -> None:
+        """Hand the caller to a human after the handoff line was spoken.
+
+        The media backend has no human queue, so the session settles as
+        completed with disposition "escalated"; on Amazon Connect the bridge
+        maps this to FINISH ESCALATE (the contact flow's Escalate branch).
+        """
+        from .voice_sessions import record_and_dispatch_event
+
+        record_and_dispatch_event(
+            self.db,
+            self._settings,
+            self.tenant_id,
+            self.session_id,
+            ESCALATED_EVENT,
+            {
+                "instruction_id": instruction["instruction_id"],
+                "handoff_text": instruction["text"],
+                "turn_index": self.completed_turns,
+            },
+        )
+        self._escalated = True
+        self._settle(ESCALATED_DISPOSITION, True)
+        self._done = True
 
     def _mark_instructions_spoken(self, instructions: List[Dict[str, Any]]) -> None:
         from .voice_sessions import record_and_dispatch_event
@@ -430,10 +499,14 @@ class LiveTurnEngine:
         user_text: str,
         instructions: List[Dict[str, Any]],
         segments: List[str],
+        dtmf: Optional[str] = None,
     ) -> None:
         entries: List[Dict[str, Any]] = []
-        if user_text:
-            entries.append({"role": "user", "text": user_text})
+        if user_text or dtmf:
+            user_entry: Dict[str, Any] = {"role": "user", "text": user_text}
+            if dtmf:
+                user_entry["dtmf"] = dtmf
+            entries.append(user_entry)
         for index, segment in enumerate(segments):
             entry: Dict[str, Any] = {"role": "agent", "text": segment}
             source = "agent"
@@ -537,8 +610,10 @@ class LiveTurnEngine:
             "spoken_segments": result.spoken_segments,
             "tts_frames": [len(segment.split()) for segment in result.spoken_segments],
             "instruction_ids": result.instruction_ids,
-            "ended": _reply_ended(reply),
+            "ended": _reply_ended(reply) or result.escalated,
             "latency_ms": result.latency_ms,
+            "dtmf": result.dtmf,
+            "escalated": result.escalated,
         }
 
     def _settle(self, disposition: str, ok: bool) -> None:

@@ -27,6 +27,8 @@ _DISPOSITION_STATUS = {
     "no_answer": "no_answer",
     "failed": "failed",
     "canceled": "terminated",
+    # Handed to a human (escalate instruction): the AI part ended normally.
+    "escalated": "completed",
 }
 
 _SESSION_TERMINAL = {"completed", "busy", "no_answer", "failed", "terminated", "canceled"}

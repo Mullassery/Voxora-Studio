@@ -299,7 +299,10 @@ class SttDeltas(BaseModel):
     """
 
     model_config = {"extra": "forbid"}
-    deltas: List[str] = Field(min_length=1, max_length=20)
+    deltas: List[str] = Field(default_factory=list, max_length=20)
+    # Keypad (DTMF) digits the caller entered during this turn, e.g. "1" for
+    # "press 1 to confirm". A turn may be keypad-only (no speech).
+    dtmf: Optional[str] = Field(default=None, pattern=r"^[0-9*#]{1,32}$")
 
     @field_validator("deltas")
     @classmethod
@@ -311,13 +314,22 @@ class SttDeltas(BaseModel):
                 raise ValueError("each delta must be at most 2000 characters")
         return value
 
+    @model_validator(mode="after")
+    def _speech_or_keypad(self) -> "SttDeltas":
+        if not self.deltas and not self.dtmf:
+            raise ValueError("a turn needs speech deltas, keypad digits (dtmf), or both")
+        return self
+
 
 class SessionInstruction(BaseModel):
     """Mid-call instruction; delivery depends on provider capabilities."""
 
     model_config = {"extra": "forbid"}
     instruction_id: str = Field(min_length=1, max_length=200)
-    type: str = Field(default="speak", max_length=40)
+    # speak: say `text`. escalate: say `text` (the handoff line), then hand the
+    # caller to a human (Connect: FINISH ESCALATE -> the flow's queue) and
+    # settle the session with disposition "escalated".
+    type: str = Field(default="speak", pattern=r"^(speak|escalate)$")
     text: str = Field(min_length=1, max_length=2000)
     priority: str = Field(default="normal", max_length=20)
 

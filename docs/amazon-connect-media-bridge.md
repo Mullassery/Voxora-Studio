@@ -139,17 +139,26 @@ into a silent call.
   possible: the opening question, follow-ups and replies all go through
   instructions. The bridge-mode check above then lets Connect through.
 
-**Needs more than the bridge** (new Voxora APIs plus PyInterviewBot changes):
-- **Keypad answers**, e.g. "press 1 to confirm your availability". The bridge
-  receives `DTMF_INPUT_COMPLETE`, but Voxora has no DTMF event to pass it on,
-  and `VoxoraInterviewBridge.handle_webhook` only acts on
-  `voice_session.turn_completed`. Needs a voice-session event carrying the
-  digits and PyInterviewBot code to interpret them.
-- **Recruiter handoff** (phase 5). Instruction `type` is free text and only
-  `speak` does anything; there is no escalate API. Needs a Voxora escalate
-  action that ends the A2A session with `FINISH ESCALATE`, a way for
-  PyInterviewBot to request it, and an Escalate branch in the employer's
-  contact flow that transfers to a queue.
+**Keypad answers and recruiter handoff** (built on voice-runtime; Connect
+maps onto them once the media bridge exists):
+- **Keypad answers**, e.g. "press 1 to confirm your availability".
+  `POST /voice-sessions/{id}/turns` accepts `dtmf` (digits, `*`, `#`), alone or
+  with speech. The agent hears it as `[keypad: 1]`, the transcript's user entry
+  carries `dtmf`, and `voice_session.turn_completed` includes `dtmf`.
+  `VoxoraInterviewBridge` turns digits into answer text for the interview bot
+  (`keypad_text` customises the wording). On Connect, the A2A bridge will feed
+  `DTMF_INPUT_COMPLETE` into the same field.
+- **Recruiter handoff** (phase 5). An instruction with `type: "escalate"` speaks
+  its text as the handoff line, then emits `voice_session.escalated` and
+  settles the session as completed with disposition `escalated`. Instructions
+  queued behind it are never spoken. `type` now accepts only `speak` or
+  `escalate` (422 otherwise). The bridge escalates when the candidate presses
+  `escalate_digit` (e.g. 0), or when the host calls `bridge.escalate(...)`;
+  `voxora-sdk` has `voice_sessions.escalate` and PyInterviewBot's client has
+  `escalate_voice_session`. Capabilities report `dtmf` and `agent_handoff`
+  (true for voice-runtime only). On Connect, the A2A bridge will end the
+  session with `FINISH ESCALATE`; the employer's contact flow needs an
+  Escalate branch that transfers to a queue.
 - Phase 6: recordings and Contact Lens transcripts attached as scoring
   evidence. Phase 7: candidates call in to start an interview.
 
