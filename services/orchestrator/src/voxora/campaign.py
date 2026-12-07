@@ -35,9 +35,13 @@ class CampaignEngine:
         global_concurrency: int = 5,
         clock: Optional[Any] = None,
         settings: Optional[Any] = None,
+        adapters: Optional[Dict[str, TelephonyAdapter]] = None,
     ):
         self.db = db
         self.telephony = telephony
+        # Every enabled provider by id; the default adapter is always present.
+        self.adapters: Dict[str, TelephonyAdapter] = dict(adapters or {})
+        self.adapters.setdefault(telephony.provider, telephony)
         self.from_number = from_number
         self.settings = settings
         self.worker_threads = max(1, worker_threads)
@@ -48,6 +52,14 @@ class CampaignEngine:
     def now(self) -> datetime:
         return self._clock()
 
+    def adapter_for(self, campaign: Dict[str, Any]) -> Optional[TelephonyAdapter]:
+        """The campaign's chosen provider, the default when it names none,
+        or None when the chosen provider is not enabled in this deployment."""
+        chosen = campaign.get("telephony_provider")
+        if not chosen:
+            return self.telephony
+        return self.adapters.get(chosen)
+
     # ------------------------------------------------------------ lifecycle
     def start(self, tenant_id: str, campaign_id: str) -> Dict[str, Any]:
         campaign = self._require_campaign(tenant_id, campaign_id)
@@ -55,6 +67,10 @@ class CampaignEngine:
             raise CampaignError(f"Cannot start campaign in status {campaign['status']}")
         if not self.db.campaign_counts(tenant_id, campaign_id).get("recipients"):
             raise CampaignError("Campaign has no recipients")
+        if self.adapter_for(campaign) is None:
+            raise CampaignError(
+                f"Telephony provider '{campaign.get('telephony_provider')}' is not enabled"
+            )
         updated = self.db.update_campaign_status(
             tenant_id, campaign_id, "running", started_at=campaign.get("started_at") or iso(self.now())
         )
@@ -150,10 +166,20 @@ class CampaignEngine:
             self._handle_ineligible(item, campaign, decision)
             return
 
+        adapter = self.adapter_for(campaign)
+        if adapter is None:
+            # Never substitute another carrier for the one the campaign chose.
+            self._fail_call(
+                item,
+                "provider_unavailable",
+                f"Telephony provider '{campaign.get('telephony_provider')}' is not enabled",
+            )
+            return
+
         now = self._clock()
         self.db.update_call(tenant_id, call_id, target="dialing", started_at=iso(now))
         self.db.add_call_event(
-            tenant_id, call_id, "dialing", iso(now), {"provider": self.telephony.provider}
+            tenant_id, call_id, "dialing", iso(now), {"provider": adapter.provider}
         )
 
         agent = self.db.get_agent(tenant_id, campaign["agent_id"]) or {}
@@ -161,7 +187,9 @@ class CampaignEngine:
             call_id=call_id,
             campaign_id=campaign["id"],
             to_number=contact["phone"],
-            from_number=self.from_number,
+            # The configured caller ID belongs to the default provider; other
+            # carriers use their own configured number.
+            from_number=self.from_number if adapter is self.telephony else None,
             idempotency_key=item["idempotency_key"],
             attempt=int(item["attempts"]),
             dry_run=bool(campaign["dry_run"]),
@@ -176,7 +204,7 @@ class CampaignEngine:
                 "contactTimezone": contact.get("timezone"),
             },
         )
-        result = self.telephony.start_call(request)
+        result = adapter.start_call(request)
         self._apply_result(item, campaign, contact, result)
         if campaign["status"] == "running":
             self.db.complete_campaign_if_done(tenant_id, campaign["id"])

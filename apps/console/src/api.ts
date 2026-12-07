@@ -43,6 +43,7 @@ import {
   PATH_Suppression,
   PATH_SystemInfo,
   PATH_TelephonyProviders,
+  PATH_TelephonyProvidersByProviderTest,
   PATH_VoiceTurnConfig,
   PATH_VoiceTurnEngines,
   PATH_VoiceTurnEnginesByEngineId,
@@ -227,8 +228,12 @@ export class ConsoleApi {
     return this.request(PATH_SuppressionByPhone({ phone }), { method: "DELETE" });
   }
 
-  providers(): Promise<unknown> {
+  providers(): Promise<TelephonyProvidersResponse> {
     return this.request(PATH_TelephonyProviders);
+  }
+
+  testProvider(provider: string): Promise<ConnectionTestReport> {
+    return this.request(PATH_TelephonyProvidersByProviderTest({ provider }), { method: "POST" });
   }
 
   overview(): Promise<unknown> {
@@ -474,7 +479,45 @@ export interface Campaign {
   name: string;
   status: string;
   dryRun: boolean;
+  telephony_provider: string;
   recipients: Record<string, number>;
+}
+
+export interface TelephonyProvider {
+  id: string;
+  name: string;
+  implemented: boolean;
+  configured: boolean;
+  enabled: boolean;
+  default: boolean;
+  live: boolean;
+  simulated: boolean;
+  message: string;
+  authentication?: string;
+  answerMachineDetection?: boolean;
+  capabilities?: Record<string, boolean>;
+  settings: Record<string, string | boolean | null>;
+}
+
+export interface TelephonyProvidersResponse {
+  data: TelephonyProvider[];
+  default: string;
+  liveCallsEnabled: boolean;
+}
+
+export interface ConnectionCheck {
+  check: string;
+  ok: boolean;
+  status?: string | null;
+  error?: string;
+}
+
+export interface ConnectionTestReport {
+  provider: string;
+  ok: boolean;
+  simulated?: boolean;
+  checks: ConnectionCheck[];
+  callsPlaced: number;
 }
 
 export interface CampaignRow extends Campaign {

@@ -94,6 +94,9 @@ class Settings:
     worker_threads: int = 4
     global_concurrency: int = 5
     telephony_provider: str = "mock"
+    # Extra carriers enabled alongside the default, so campaigns can choose
+    # per campaign (VOXORA_TELEPHONY_PROVIDERS=twilio,amazon-connect).
+    telephony_providers: List[str] = field(default_factory=list)
     llm_provider: str = "mock"
     allow_live_calls: bool = False
     twilio_account_sid: Optional[str] = None
@@ -197,6 +200,11 @@ class Settings:
             worker_threads=_int(os.getenv("VOXORA_WORKER_THREADS"), 4),
             global_concurrency=_int(os.getenv("VOXORA_GLOBAL_CONCURRENCY"), 5),
             telephony_provider=os.getenv("VOXORA_TELEPHONY_PROVIDER", "mock"),
+            telephony_providers=[
+                name.strip()
+                for name in (os.getenv("VOXORA_TELEPHONY_PROVIDERS") or "").split(",")
+                if name.strip()
+            ],
             llm_provider=os.getenv("VOXORA_LLM_PROVIDER", "mock"),
             allow_live_calls=_bool(os.getenv("VOXORA_ALLOW_LIVE_CALLS"), False),
             twilio_account_sid=os.getenv("TWILIO_ACCOUNT_SID") or None,
@@ -313,7 +321,15 @@ class Settings:
             self.voice_session_token_budget,
         ) <= 0:
             raise ValueError("Voice-session budget ceilings must be positive")
-        if self.telephony_provider == "twilio":
+        enabled = self.enabled_telephony_providers
+        unknown = [name for name in enabled if name not in KNOWN_TELEPHONY_PROVIDERS]
+        if unknown:
+            raise ValueError(
+                f"Unknown telephony provider(s) {', '.join(repr(name) for name in unknown)}"
+                " in VOXORA_TELEPHONY_PROVIDER/VOXORA_TELEPHONY_PROVIDERS"
+                f" (expected one of: {', '.join(sorted(KNOWN_TELEPHONY_PROVIDERS))})"
+            )
+        if "twilio" in enabled:
             missing = [
                 name
                 for name, value in {
@@ -327,9 +343,9 @@ class Settings:
             ]
             if missing:
                 raise ValueError(
-                    "VOXORA_TELEPHONY_PROVIDER=twilio requires: " + ", ".join(missing)
+                    "Telephony provider 'twilio' requires: " + ", ".join(missing)
                 )
-        if self.telephony_provider == "amazon-connect":
+        if "amazon-connect" in enabled:
             missing = [
                 name
                 for name, value in {
@@ -346,20 +362,14 @@ class Settings:
                 missing.append("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY together")
             if missing:
                 raise ValueError(
-                    "VOXORA_TELEPHONY_PROVIDER=amazon-connect requires: " + ", ".join(missing)
+                    "Telephony provider 'amazon-connect' requires: " + ", ".join(missing)
                 )
             if self.amazon_connect_answer_machine_detection and not self.amazon_connect_campaign_id:
                 raise ValueError(
                     "AMAZON_CONNECT_ANSWER_MACHINE_DETECTION requires AMAZON_CONNECT_CAMPAIGN_ID"
                     " (Connect only applies AMD to TrafficType=CAMPAIGN contacts)"
                 )
-        if self.telephony_provider not in KNOWN_TELEPHONY_PROVIDERS:
-            raise ValueError(
-                f"Unknown VOXORA_TELEPHONY_PROVIDER '{self.telephony_provider}'"
-                f" (expected one of: {', '.join(sorted(KNOWN_TELEPHONY_PROVIDERS))})"
-            )
-        simulation_providers = {"mock", "voice-runtime"}
-        if self.allow_live_calls and self.telephony_provider in simulation_providers:
+        if self.allow_live_calls and not LIVE_TELEPHONY_PROVIDERS.intersection(enabled):
             raise ValueError(
                 "VOXORA_ALLOW_LIVE_CALLS requires a real telephony provider; "
                 f"'{self.telephony_provider}' is simulation-only"
@@ -391,6 +401,12 @@ class Settings:
             validate_routing_config(self.voice_provider_adapters, self.voice_provider_chains)
 
     @property
+    def enabled_telephony_providers(self) -> List[str]:
+        """Default provider first, then extra carriers; simulators always available."""
+        names = [self.telephony_provider, *self.telephony_providers, "mock", "voice-runtime"]
+        return list(dict.fromkeys(names))
+
+    @property
     def live_telephony(self) -> bool:
         """True when calls really dial: a carrier provider with live calls on."""
         return is_live_telephony(self)
@@ -410,6 +426,7 @@ class Settings:
         return {
             "env": self.env,
             "telephonyProvider": self.telephony_provider,
+            "telephonyProviders": self.enabled_telephony_providers,
             "liveCallsEnabled": self.allow_live_calls,
             "workerEnabled": self.worker_enabled,
             "seedDemo": self.seed_demo,

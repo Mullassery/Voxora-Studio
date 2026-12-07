@@ -2,7 +2,7 @@
 
 from .base import CallRequest, TelephonyAdapter, TelephonyEvent, TelephonyResult
 from .mock import MockTelephonyAdapter
-from .registry import build_telephony_adapter, telephony_provider_status
+from .registry import build_telephony_adapter, build_telephony_adapters, telephony_provider_status
 
 __all__ = [
     "CallRequest",
@@ -11,5 +11,6 @@ __all__ = [
     "TelephonyEvent",
     "TelephonyResult",
     "build_telephony_adapter",
+    "build_telephony_adapters",
     "telephony_provider_status",
 ]

@@ -12,6 +12,24 @@ provider-scoped `get_call_by_provider_call_id(id, provider)`.
 > tests run against a fake transport, AWS's published SigV4 test vector and
 > documented response shapes. No sandbox Connect instance has been dialled yet.
 
+## Choosing a provider per campaign
+
+`VOXORA_TELEPHONY_PROVIDER` is the default; `VOXORA_TELEPHONY_PROVIDERS`
+enables more carriers alongside it (`twilio,amazon-connect`). Every enabled
+carrier's configuration is validated at start-up. A campaign stores its
+`telephony_provider` at creation (`POST /api/v1/campaigns`, or the console's
+**New campaign** form). Asking for a provider that is not enabled returns
+`422 provider_unavailable`. A campaign whose provider is later disabled cannot
+start: Voxora never silently switches carriers. Campaigns created before this
+change use the default. Callbacks and events are routed by provider, so Twilio
+and Connect calls can run at the same time.
+
+The console's **Telephony** tab shows each provider's status, its non-secret
+settings, which AWS authentication mode is in use, and its capabilities. It
+also has a **Test connection** button for admins (Twilio: fetch the Account
+resource; Connect: `DescribeInstance` + `DescribeContactFlow`; never dials).
+The endpoint behind it is `POST /api/v1/telephony/providers/{provider}/test`.
+
 ## What works (roadmap phases 1–3)
 
 | Capability | How |
@@ -101,7 +119,7 @@ timeline and settle nothing. Events for contacts Voxora did not start return
 | 6 | Recording, transcription, analytics | Recording is set in the contact flow; Contact Lens transcripts and S3 recording keys can be pulled per `ContactId` and attached to voice sessions (like Twilio's `recording.ready`), with consent-aware retention. |
 | 7 | Inbound automation | Inbound contacts currently return `202 ignored`. Mapping them to voice sessions requires an inbound flow plus tenant routing by claimed number. |
 
-Also still open: choosing the provider per campaign (today one provider is
-active per deployment), multi-tenant Connect credentials stored with
-`SecretBox`, and a console **Telephony integrations** settings screen backed
-by `/api/v1/telephony/providers` and the connection-test endpoint.
+Also still open: provider settings are per deployment (environment), not per
+tenant. Editing them from the console would need tenant-scoped storage
+encrypted with `SecretBox`, so the Telephony screen is read-only for now.
+Voice sessions (`/api/v1/voice-sessions`) always use the default provider.

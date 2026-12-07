@@ -7,12 +7,14 @@ import {
   ConsoleApi,
   ContactRow,
   Envelope,
+  TelephonyProvider,
   TurnConfig,
   TurnEngineView,
   TurnEvent,
   TurnFeedResult,
 } from "./api";
 import { AudioGeneration } from "./AudioGeneration";
+import { Telephony } from "./Telephony";
 
 interface CampaignTemplate {
   label: string;
@@ -51,7 +53,8 @@ const TEMPLATES: CampaignTemplate[] = [
   },
 ];
 
-type Tab = "overview" | "campaigns" | "contacts" | "calls" | "voice" | "audio";
+type Tab = "overview" | "campaigns" | "contacts" | "calls" | "voice" | "audio" | "telephony";
+const TABS: Tab[] = ["overview", "campaigns", "contacts", "calls", "voice", "audio", "telephony"];
 
 const TOKEN_KEY = "voxora-token";
 const ACTIONS = ["start", "pause", "resume", "cancel"] as const;
@@ -111,8 +114,8 @@ export function App() {
       <main className="login">
         <h1>Voxora Studio</h1>
         <p className="muted">
-          Operator console for simulated outbound calling. Calls are always simulated in this
-          build; no live telephony is wired.
+          Operator console for consented outbound calling. Campaigns created here are dry runs;
+          live dialing through Twilio or Amazon Connect is a server-side opt-in.
         </p>
         <form
           onSubmit={(e) => {
@@ -139,7 +142,7 @@ export function App() {
       <header>
         <h1>Voxora Studio</h1>
         <nav>
-          {(["overview", "campaigns", "contacts", "calls", "voice", "audio"] as Tab[]).map((name) => (
+          {TABS.map((name) => (
             <button key={name} className={tab === name ? "active" : ""} onClick={() => setTab(name)}>
               {name}
             </button>
@@ -156,6 +159,7 @@ export function App() {
       {tab === "calls" && <Calls api={api} onError={setError} />}
       {tab === "voice" && <VoiceTurn api={api} onError={setError} />}
       {tab === "audio" && <AudioGeneration api={api} onError={setError} />}
+      {tab === "telephony" && <Telephony api={api} onError={setError} />}
     </main>
   );
 }
@@ -191,6 +195,8 @@ function CreateCampaign({
   const [maxAttempts, setMaxAttempts] = useState(template.maxAttempts);
   const [retryBackoff, setRetryBackoff] = useState(template.retryBackoffSeconds);
   const [scheduleAt, setScheduleAt] = useState("");
+  const [providers, setProviders] = useState<TelephonyProvider[]>([]);
+  const [provider, setProvider] = useState("");
 
   const pickTemplate = (index: number) => {
     setTemplateIndex(index);
@@ -200,6 +206,18 @@ function CreateCampaign({
     setMaxAttempts(chosen.maxAttempts);
     setRetryBackoff(chosen.retryBackoffSeconds);
   };
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const status = await api.providers();
+        setProviders(status.data.filter((row) => row.enabled));
+        setProvider(status.default);
+      } catch {
+        setProviders([]);
+      }
+    })();
+  }, [api]);
 
   useEffect(() => {
     void (async () => {
@@ -227,6 +245,7 @@ function CreateCampaign({
         max_concurrency: maxConcurrency,
         max_attempts: maxAttempts,
         retry_backoff_seconds: retryBackoff,
+        ...(provider ? { telephony_provider: provider } : {}),
         ...(scheduleAt ? { schedule_at: new Date(scheduleAt).toISOString() } : {}),
       });
       onError(null);
@@ -256,6 +275,17 @@ function CreateCampaign({
         {agents.map((agent) => (
           <option key={agent.id} value={agent.id}>
             {agent.name}
+          </option>
+        ))}
+      </select>
+      <label>Telephony provider</label>
+      <select value={provider} onChange={(e) => setProvider(e.target.value)}>
+        {!providers.length && <option value="">(deployment default)</option>}
+        {providers.map((row) => (
+          <option key={row.id} value={row.id}>
+            {row.name}
+            {row.default ? " — default" : ""}
+            {row.simulated ? " (simulation)" : ""}
           </option>
         ))}
       </select>
@@ -318,6 +348,7 @@ function Campaigns({ api, onError }: { api: ConsoleApi; onError: (message: strin
           <tr>
             <th>Name</th>
             <th>Status</th>
+            <th>Provider</th>
             <th>Dry run</th>
             <th>Recipients</th>
             <th>Actions</th>
@@ -330,6 +361,7 @@ function Campaigns({ api, onError }: { api: ConsoleApi; onError: (message: strin
               <tr key={c.id}>
                 <td>{c.name}</td>
                 <td>{c.status}</td>
+                <td>{c.telephony_provider}</td>
                 <td>{c.dryRun ? "yes" : "no"}</td>
                 <td>
                   {counts.completed ?? 0}/{counts.total ?? 0} done, {counts.queued ?? 0} queued
@@ -346,7 +378,7 @@ function Campaigns({ api, onError }: { api: ConsoleApi; onError: (message: strin
           })}
           {!campaigns.length && (
             <tr>
-              <td colSpan={5}>No campaigns yet.</td>
+              <td colSpan={6}>No campaigns yet.</td>
             </tr>
           )}
         </tbody>

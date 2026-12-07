@@ -178,3 +178,137 @@ textarea {
   border: 1px solid #232c3d;
   border-radius: 8px;
 }
+
+/* ---- telephony integrations ---- */
+.telephony-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+.telephony-head > div {
+  margin-right: auto;
+}
+
+.telephony-head h2,
+.provider-card h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.provider-card {
+  border: 1px solid #232c3d;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  background: #131a26;
+}
+
+.provider-card.disabled {
+  opacity: 0.75;
+}
+
+.provider-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.provider-card header h3 {
+  margin-right: auto;
+}
+
+.badge {
+  font-size: 0.75rem;
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid #35455f;
+  white-space: nowrap;
+}
+
+.badge.live { background: #3a2416; border-color: #a3652c; color: #ffc38a; }
+.badge.ok { background: #16301f; border-color: #2f7a4a; color: #9be3b3; }
+.badge.warn { background: #33290f; border-color: #8a6d1f; color: #f2d27a; }
+.badge.sim { background: #1d2536; color: #b7c3da; }
+.badge.idle { color: #9aa4b6; }
+.badge.default { background: #233047; color: #c9d6ef; }
+
+.small {
+  font-size: 0.85rem;
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.15rem;
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+}
+
+.settings > div {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.settings dt {
+  flex: 0 0 13rem;
+  color: #9aa4b6;
+}
+
+.settings dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.capabilities {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+  columns: 2;
+}
+
+.capabilities li.yes {
+  color: #9be3b3;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.test-report {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  border: 1px solid #2f7a4a;
+}
+
+.test-report.fail {
+  border-color: #8a3a3a;
+}
+
+.test-report ul {
+  list-style: none;
+  margin: 0.3rem 0 0;
+  padding-left: 0;
+}
+
+select {
+  background: #0b0f16;
+  color: inherit;
+  border: 1px solid #35455f;
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+}

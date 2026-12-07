@@ -107,6 +107,7 @@ class PostgresDatabase(Database):
                 ("audience_source", "TEXT"),
                 ("audience_id", "TEXT"),
                 ("audience_version", "TEXT"),
+                ("telephony_provider", "TEXT"),
             ):
                 connection.execute(f"ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS {column} {definition}")  # noqa: S608 - fixed internal names
             # Voice-session recording references (parity with the SQLite

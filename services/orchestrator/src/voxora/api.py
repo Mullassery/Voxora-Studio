@@ -65,7 +65,7 @@ from .observability import configure_logging
 from .security import SecretBox, safe_equal
 from .seed import seed_demo
 from .state import InvalidTransition
-from .telephony import build_telephony_adapter, telephony_provider_status
+from .telephony import build_telephony_adapters, telephony_provider_status
 from .tts_generation import build_tts_provider
 from .voice_turn_detection import (
     AGENT_EVENT_KINDS,
@@ -162,6 +162,18 @@ def _mock_llm_decision(system_prompt: str, user_prompt: str) -> Dict[str, Any]:
 
 
 _VOICE_SESSION_TERMINAL = {"completed", "busy", "no_answer", "failed", "terminated", "canceled"}
+
+
+def _provider_adapter(app: FastAPI, provider: str) -> Any:
+    """The running adapter for `provider`, or None when it is not enabled.
+
+    Checks the default adapter first so tests (and callers) that swap
+    `app.state.telephony` keep working.
+    """
+    default = getattr(app.state, "telephony", None)
+    if default is not None and getattr(default, "provider", None) == provider:
+        return default
+    return (getattr(app.state, "telephony_adapters", None) or {}).get(provider)
 
 
 def _telephony_capabilities(settings: Any) -> Dict[str, Any]:
@@ -278,10 +290,12 @@ async def lifespan(app: FastAPI):
     recovered = app.state.db.recover_inflight()
     if recovered:
         logger.info("recovered incomplete work after restart", extra={"recovered": recovered})
-    app.state.telephony = build_telephony_adapter(settings)
+    app.state.telephony_adapters = build_telephony_adapters(settings)
+    app.state.telephony = app.state.telephony_adapters[settings.telephony_provider]
     app.state.engine = CampaignEngine(
         db=app.state.db,
         telephony=app.state.telephony,
+        adapters=app.state.telephony_adapters,
         from_number=settings.outbound_from_number,
         worker_threads=settings.worker_threads,
         global_concurrency=settings.global_concurrency,
@@ -566,6 +580,13 @@ def create_app(
             connection = app.state.db.get_connection(principal.tenant_id, payload.crm_connection_id)
             if not connection:
                 raise ApiError(404, "CRM connection not found", "connection_not_found")
+        provider = payload.telephony_provider or app.state.settings.telephony_provider
+        if provider not in app.state.settings.enabled_telephony_providers:
+            raise ApiError(
+                422,
+                f"Telephony provider '{provider}' is not enabled in this deployment",
+                "provider_unavailable",
+            )
         schedule = payload.schedule_at.astimezone(timezone.utc).isoformat() if payload.schedule_at else None
         campaign = app.state.db.create_campaign(
             principal.tenant_id,
@@ -574,6 +595,7 @@ def create_app(
                 "crm_connection_id": payload.crm_connection_id,
                 "schedule_at": schedule,
                 "status": "draft",
+                "telephony_provider": provider,
             },
         )
         app.state.db.audit(
@@ -582,7 +604,11 @@ def create_app(
             "campaign.created",
             "campaign",
             campaign["id"],
-            {"dryRun": payload.dry_run, "maxConcurrency": payload.max_concurrency},
+            {
+                "dryRun": payload.dry_run,
+                "maxConcurrency": payload.max_concurrency,
+                "telephonyProvider": provider,
+            },
         )
         return _campaign_view(app.state.db, campaign)
 
@@ -1014,7 +1040,8 @@ def create_app(
         provider_call_id = call.get("provider_call_id") if call else None
         canceled_via_provider = False
         if provider_call_id and call is not None and call["simulated"] == 0:
-            canceled_via_provider = app.state.telephony.cancel_call(provider_call_id)
+            adapter = _provider_adapter(app, call.get("provider") or "") or app.state.telephony
+            canceled_via_provider = adapter.cancel_call(provider_call_id)
         disposition = "canceled" if canceled_via_provider or call else "canceled"
         from .voice_sessions import settle_voice_session
 
@@ -1837,7 +1864,9 @@ def create_app(
     def telephony_providers(principal: TenantPrincipal = Depends(_principal_from_request)) -> Dict[str, Any]:
         return {
             "data": telephony_provider_status(app.state.settings),
-            "active": telephony_provider_status(app.state.settings)[0]["id"] if app.state.settings.telephony_provider == "mock" else None,
+            "active": app.state.settings.telephony_provider,
+            "default": app.state.settings.telephony_provider,
+            "liveCallsEnabled": bool(app.state.settings.allow_live_calls),
         }
 
     # --------------------------------------------- turn detection diagnostics
@@ -2410,7 +2439,7 @@ def create_app(
     async def twilio_status_callback(request: Request) -> Response:
         settings = request.app.state.settings
         auth_token = settings.twilio_auth_token
-        if settings.telephony_provider != "twilio" or not auth_token:
+        if _provider_adapter(request.app, "twilio") is None or not auth_token:
             raise HTTPException(status_code=503, detail=_error_body("twilio_not_configured", "Twilio callbacks require TWILIO_AUTH_TOKEN"))
         form = _urlencoded(await request.body())
         from .security import verify_twilio_signature
@@ -2453,7 +2482,7 @@ def create_app(
             return Response(content="<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response/>", media_type="application/xml")
         from datetime import datetime, timezone
 
-        adapter = request.app.state.telephony
+        adapter = _provider_adapter(request.app, "twilio")
         try:
             result = adapter.callback_result(form, received_at=datetime.now(timezone.utc).isoformat())
         except Exception as error:  # noqa: BLE001 - malformed provider data is data
@@ -2475,8 +2504,8 @@ def create_app(
     async def amazon_connect_event(request: Request) -> JSONResponse:
         settings = request.app.state.settings
         secret = settings.amazon_connect_event_secret
-        adapter = request.app.state.telephony
-        if settings.telephony_provider != "amazon-connect" or not secret:
+        adapter = _provider_adapter(request.app, "amazon-connect")
+        if adapter is None or not secret:
             raise HTTPException(
                 status_code=503,
                 detail=_error_body(
@@ -2517,28 +2546,47 @@ def create_app(
         outcome = request.app.state.engine.settle_provider_call(contact_id, result)
         return JSONResponse(status_code=200, content={"status": outcome, "callStatus": result.status})
 
-    @app.post("/api/v1/telephony/amazon-connect/test")
-    def amazon_connect_test(principal: TenantPrincipal = Depends(_principal_from_request)) -> Dict[str, Any]:
+    @app.post("/api/v1/telephony/providers/{provider}/test")
+    def telephony_provider_test(
+        provider: str, principal: TenantPrincipal = Depends(_principal_from_request)
+    ) -> Dict[str, Any]:
+        """Read-only credential/config check. Never places a call."""
         if principal.role != "admin":
             raise ApiError(403, "Testing the telephony connection requires the admin role", "forbidden")
-        if app.state.settings.telephony_provider != "amazon-connect":
-            raise ApiError(409, "Amazon Connect is not the active telephony provider", "provider_inactive")
-        report = app.state.telephony.test_connection()
+        adapter = _provider_adapter(app, provider)
+        if adapter is None:
+            raise ApiError(409, f"Telephony provider '{provider}' is not enabled", "provider_inactive")
+        tester = getattr(adapter, "test_connection", None)
+        if tester is None:
+            report = {
+                "provider": provider,
+                "ok": True,
+                "simulated": True,
+                "checks": [{"check": "simulation", "ok": True, "status": "no external service"}],
+                "callsPlaced": 0,
+            }
+        else:
+            report = tester()
         app.state.db.audit(
             principal.tenant_id,
             principal.name,
             "telephony.connection_tested",
             "telephony_provider",
-            "amazon-connect",
+            provider,
             {"ok": report["ok"]},
         )
         return report
+
+    @app.post("/api/v1/telephony/amazon-connect/test")
+    def amazon_connect_test(principal: TenantPrincipal = Depends(_principal_from_request)) -> Dict[str, Any]:
+        """Kept for existing callers; same as /telephony/providers/amazon-connect/test."""
+        return telephony_provider_test("amazon-connect", principal)
 
     @app.post("/api/v1/telephony/twilio/twiml/{call_id}")
     async def twilio_twiml(call_id: str, request: Request) -> Response:
         settings = request.app.state.settings
         auth_token = settings.twilio_auth_token
-        if settings.telephony_provider != "twilio" or not auth_token:
+        if _provider_adapter(request.app, "twilio") is None or not auth_token:
             raise HTTPException(status_code=503, detail=_error_body("twilio_not_configured", "Twilio TwiML requires TWILIO_AUTH_TOKEN"))
         form = _urlencoded(await request.body())
         from .security import verify_twilio_signature
@@ -2578,6 +2626,8 @@ def create_app(
         counts = db.campaign_counts(campaign["tenant_id"], campaign["id"])
         view = dict(campaign)
         view["dryRun"] = bool(campaign.get("dry_run"))
+        # NULL rows predate per-campaign providers and use the default.
+        view["telephony_provider"] = campaign.get("telephony_provider") or app.state.settings.telephony_provider
         view["recipients"] = counts
         return view
 

@@ -183,7 +183,8 @@ CREATE TABLE IF NOT EXISTS campaigns (
     last_error TEXT,
     audience_source TEXT,
     audience_id TEXT,
-    audience_version TEXT
+    audience_version TEXT,
+    telephony_provider TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_campaigns_tenant ON campaigns(tenant_id, created_at);
 
@@ -594,6 +595,8 @@ class Database:
             ("audience_source", "TEXT"),
             ("audience_id", "TEXT"),
             ("audience_version", "TEXT"),
+            # NULL = the deployment's default provider (pre-multi-provider rows).
+            ("telephony_provider", "TEXT"),
         ):
             if column not in existing:
                 connection.execute(
@@ -1593,8 +1596,8 @@ class Database:
                 "INSERT INTO campaigns (id, tenant_id, name, agent_id, crm_connection_id, status,"
                 " dry_run, schedule_at, calling_window_start, calling_window_end, timezone,"
                 " max_concurrency, max_attempts, retry_backoff_seconds, created_at, updated_at,"
-                " audience_source, audience_id, audience_version)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " audience_source, audience_id, audience_version, telephony_provider)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     campaign_id,
                     tenant_id,
@@ -1615,6 +1618,7 @@ class Database:
                     values.get("audience_source"),
                     values.get("audience_id"),
                     values.get("audience_version"),
+                    values.get("telephony_provider"),
                 ),
             )
         return self.get_campaign(tenant_id, campaign_id)  # type: ignore[return-value]

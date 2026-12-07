@@ -338,6 +338,10 @@ class CampaignCreate(BaseModel):
     calling_window_end: Optional[str] = None
     timezone: str = Field(default="UTC", max_length=80)
     schedule_at: Optional[datetime] = None
+    # None = the deployment's default provider (VOXORA_TELEPHONY_PROVIDER).
+    telephony_provider: Optional[str] = Field(
+        default=None, pattern=r"^(mock|voice-runtime|twilio|amazon-connect)$"
+    )
 
     @field_validator("calling_window_start", "calling_window_end")
     @classmethod

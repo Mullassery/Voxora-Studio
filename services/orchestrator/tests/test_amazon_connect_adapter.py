@@ -347,7 +347,7 @@ def test_settings_validation_names_missing_connect_config() -> None:
         _connect_settings(amazon_connect_contact_flow_id=None).validate()
     with pytest.raises(ValueError, match="AMAZON_CONNECT_CAMPAIGN_ID"):
         _connect_settings(amazon_connect_answer_machine_detection=True).validate()
-    with pytest.raises(ValueError, match="Unknown VOXORA_TELEPHONY_PROVIDER"):
+    with pytest.raises(ValueError, match="Unknown telephony provider"):
         _connect_settings(telephony_provider="vonage").validate()
 
 

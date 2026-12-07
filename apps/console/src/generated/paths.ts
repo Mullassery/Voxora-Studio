@@ -39,6 +39,7 @@ export const PATH_ContactsByContactIdConsent = (args: { contact_id: string; }): 
 export const PATH_Health = "/api/v1/health";
 export const PATH_IntegrationsCrmConnections = "/api/v1/integrations/crm/connections";
 export const PATH_IntegrationsCrmConnectionsByConnectionId = (args: { connection_id: string; }): string => `/api/v1/integrations/crm/connections/${args.connection_id}`;
+export const PATH_IntegrationsCrmConnectionsByConnectionIdCallsByCallIdActivity = (args: { connection_id: string; call_id: string; }): string => `/api/v1/integrations/crm/connections/${args.connection_id}/calls/${args.call_id}/activity`;
 export const PATH_IntegrationsCrmConnectionsByConnectionIdFields = (args: { connection_id: string; }): string => `/api/v1/integrations/crm/connections/${args.connection_id}/fields`;
 export const PATH_IntegrationsCrmConnectionsByConnectionIdMappings = (args: { connection_id: string; }): string => `/api/v1/integrations/crm/connections/${args.connection_id}/mappings`;
 export const PATH_IntegrationsCrmConnectionsByConnectionIdSync = (args: { connection_id: string; }): string => `/api/v1/integrations/crm/connections/${args.connection_id}/sync`;
@@ -51,7 +52,10 @@ export const PATH_Ready = "/api/v1/ready";
 export const PATH_Suppression = "/api/v1/suppression";
 export const PATH_SuppressionByPhone = (args: { phone: string; }): string => `/api/v1/suppression/${args.phone}`;
 export const PATH_SystemInfo = "/api/v1/system/info";
+export const PATH_TelephonyAmazonConnectEvents = "/api/v1/telephony/amazon-connect/events";
+export const PATH_TelephonyAmazonConnectTest = "/api/v1/telephony/amazon-connect/test";
 export const PATH_TelephonyProviders = "/api/v1/telephony/providers";
+export const PATH_TelephonyProvidersByProviderTest = (args: { provider: string; }): string => `/api/v1/telephony/providers/${args.provider}/test`;
 export const PATH_TelephonyTwilioStatus = "/api/v1/telephony/twilio/status";
 export const PATH_TelephonyTwilioTwimlByCallId = (args: { call_id: string; }): string => `/api/v1/telephony/twilio/twiml/${args.call_id}`;
 export const PATH_VoiceSessions = "/api/v1/voice-sessions";

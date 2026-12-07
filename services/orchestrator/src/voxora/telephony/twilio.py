@@ -186,6 +186,26 @@ class TwilioTelephonyAdapter(TelephonyAdapter):
             else "Twilio adapter ready; live dialing disabled (VOXORA_ALLOW_LIVE_CALLS).",
         }
 
+    # ---------------------------------------------------------- connectivity
+    def test_connection(self) -> Dict[str, Any]:
+        """GET the Account resource: proves SID/token without dialing. Never raises."""
+        url = f"{API_BASE}/Accounts/{self.account_sid}.json"
+        headers = {
+            "Accept": "application/json",
+            "Authorization": _basic(self.account_sid, self.auth_token),
+        }
+        check: Dict[str, Any] = {"check": "account"}
+        try:
+            response = self.transport.request("GET", url, headers, None, self.timeout)
+            if 200 <= response.status < 300:
+                body = response.json() or {}
+                check.update(ok=True, status=body.get("status"))
+            else:
+                check.update(ok=False, error=str(self._error(response))[:300])
+        except Exception as error:  # noqa: BLE001 - reported, not raised
+            check.update(ok=False, error=str(error)[:300])
+        return {"provider": self.provider, "ok": check["ok"], "checks": [check], "callsPlaced": 0}
+
     # -------------------------------------------------------------- callbacks
     def callback_result(self, form: Dict[str, str], received_at: Optional[str] = None) -> TelephonyResult:
         """Map a status-callback's form payload to a final TelephonyResult."""
