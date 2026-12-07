@@ -119,6 +119,25 @@ Main surfaces:
 
 - `/api/v1/campaigns`, `/api/v1/contacts`, `/api/v1/consent`, `/api/v1/suppression` — campaign and eligibility workflows.
 - `/api/v1/calls` and `/api/v1/voice-sessions` — call state, scripted sessions, and event replay.
+
+### Consent records from the CMP
+
+`POST /api/v1/contacts/{id}/consent/records` stores the CMP's `consent.v1`
+record for a contact (the stack's shared consent contract, validated with
+[pyconsent](https://github.com/Mullassery/PyConsent)). Records are append-only
+and revision-ordered: `201` applied, `200` identical resend, `409` older or
+conflicting revision, `422` invalid. `GET` on the same path lists the history.
+
+- The contact's `consent_state` follows the record for the `marketing_calls`
+  purpose: granted → `granted`, denied or withdrawn → `revoked` (and the contact
+  is suppressed), anything else → `unknown`.
+- Immediately before every dial, the latest record is evaluated again. A record
+  that has since expired, been withdrawn or denied blocks the dial
+  (`consent_expired`, `consent_withdrawn`, ...), even if a call was already
+  queued. Contacts with no record keep the existing rule: `consent_state` must be
+  `granted`.
+- India's TRAI DND/NCPR registry is a calling rule, not consent; it is not read
+  from the record. Keep scrubbing against it with the suppression list.
 - `/api/v1/voice/turn/*` — voice-turn engine diagnostics.
 - `/api/v1/audio/*` — generation, assets, variants, long-form generation, and CSV batches.
 - `/api/v1/system/info` — non-secret provider and runtime status.

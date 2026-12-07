@@ -7,6 +7,7 @@ from datetime import datetime, time, timedelta, timezone
 from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from . import consent_records
 from .db import Database, iso, parse_iso
 
 
@@ -65,6 +66,11 @@ def evaluate(
         return EligibilityDecision(
             False, "suppression_list", "Phone is on the tenant suppression list"
         )
+    record_check = consent_records.dial_check(
+        db, campaign["tenant_id"], contact.get("id"), now
+    )
+    if record_check is not None:
+        return EligibilityDecision(False, record_check[0], record_check[1])
     if contact.get("consent_state") != "granted":
         return EligibilityDecision(
             False,

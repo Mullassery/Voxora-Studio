@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
-from . import __version__
+from . import __version__, consent_records
 from .audio_assets import AudioFileStore, AudioGenerationError, generate_asset
 from .audio_batches import (
     AudioBatchEngine,
@@ -1811,6 +1811,37 @@ def create_app(
             raise ApiError(404, "Contact not found", "contact_not_found")
         app.state.db.audit(principal.tenant_id, principal.name, "contact.consent_updated", "contact", contact_id, {"state": payload.state, "source": payload.source})
         return contact
+
+    @app.post("/api/v1/contacts/{contact_id}/consent/records")
+    def put_consent_record(
+        contact_id: str,
+        payload: Dict[str, Any],
+        response: Response,
+        principal: TenantPrincipal = Depends(_principal_from_request),
+    ) -> Dict[str, Any]:
+        """Store a consent.v1 record from the CMP. 201 applied, 200 duplicate,
+        409 stale revision, 422 invalid record."""
+        _require_writer(principal)
+        if not app.state.db.get_contact(principal.tenant_id, contact_id):
+            raise ApiError(404, "Contact not found", "contact_not_found")
+        try:
+            outcome = consent_records.apply_record(app.state.db, principal.tenant_id, contact_id, payload)
+        except consent_records.InvalidConsentRecord as exc:
+            raise ApiError(422, f"Invalid consent.v1 record: {exc}", "invalid_consent_record") from exc
+        if outcome["result"] == "stale":
+            raise ApiError(409, f"Stale consent revision; revision {outcome['consentRevision']} is held", "stale_consent_revision")
+        app.state.db.audit(
+            principal.tenant_id, principal.name, "contact.consent_record", "contact", contact_id,
+            {"result": outcome["result"], "revision": outcome["consentRevision"], "state": outcome["consentState"]},
+        )
+        response.status_code = 201 if outcome["result"] == "applied" else 200
+        return outcome
+
+    @app.get("/api/v1/contacts/{contact_id}/consent/records")
+    def list_consent_records(contact_id: str, principal: TenantPrincipal = Depends(_principal_from_request)) -> Dict[str, Any]:
+        if not app.state.db.get_contact(principal.tenant_id, contact_id):
+            raise ApiError(404, "Contact not found", "contact_not_found")
+        return {"data": app.state.db.consent_record_history(principal.tenant_id, contact_id)}
 
     # ---------------------------------------------------------- suppression
     @app.get("/api/v1/suppression")

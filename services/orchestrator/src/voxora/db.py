@@ -151,6 +151,18 @@ CREATE TABLE IF NOT EXISTS contacts (
 CREATE INDEX IF NOT EXISTS idx_contacts_tenant ON contacts(tenant_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_contacts_phone ON contacts(tenant_id, phone);
 
+-- Canonical consent.v1 records from the CMP, append-only, one row per
+-- revision. The latest revision is re-evaluated before every dial.
+CREATE TABLE IF NOT EXISTS consent_records (
+    tenant_id TEXT NOT NULL,
+    contact_id TEXT NOT NULL,
+    consent_revision INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    record TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, contact_id, consent_revision)
+);
+
 CREATE TABLE IF NOT EXISTS suppression_list (
     id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL,
@@ -1252,6 +1264,63 @@ class Database:
                 "SELECT * FROM contacts WHERE tenant_id=? AND id=?", (tenant_id, contact_id)
             ).fetchone()
         return self._decode(row) if row else None
+
+    def latest_consent_record(self, tenant_id: str, contact_id: str) -> Optional[Dict[str, Any]]:
+        """The newest consent.v1 record held for a contact, or None."""
+        with self._read() as connection:
+            row = connection.execute(
+                "SELECT record FROM consent_records WHERE tenant_id=? AND contact_id=?"
+                " ORDER BY consent_revision DESC LIMIT 1",
+                (tenant_id, contact_id),
+            ).fetchone()
+        if not row:
+            return None
+        raw = row["record"] if hasattr(row, "keys") else row[0]
+        return json.loads(raw)
+
+    def consent_record_history(self, tenant_id: str, contact_id: str) -> List[Dict[str, Any]]:
+        with self._read() as connection:
+            rows = connection.execute(
+                "SELECT consent_revision, status, received_at, record FROM consent_records"
+                " WHERE tenant_id=? AND contact_id=? ORDER BY consent_revision",
+                (tenant_id, contact_id),
+            ).fetchall()
+        return [
+            {
+                "consentRevision": row["consent_revision"],
+                "status": row["status"],
+                "receivedAt": row["received_at"],
+                "record": json.loads(row["record"]),
+            }
+            for row in rows
+        ]
+
+    def put_consent_record(
+        self, tenant_id: str, contact_id: str, record: Dict[str, Any], revision: int, status: str
+    ) -> tuple[str, int]:
+        """Append a validated record. Returns ("applied" | "duplicate" | "stale",
+        held revision). Older revisions, or the same revision with other
+        content, are "stale" and not stored."""
+        body = json.dumps(record, sort_keys=True, separators=(",", ":"))
+        with self._write() as connection:
+            row = connection.execute(
+                "SELECT consent_revision, record FROM consent_records WHERE tenant_id=? AND contact_id=?"
+                " ORDER BY consent_revision DESC LIMIT 1",
+                (tenant_id, contact_id),
+            ).fetchone()
+            if row:
+                held = int(row["consent_revision"])
+                if revision < held:
+                    return "stale", held
+                if revision == held:
+                    same = json.loads(row["record"]) == record
+                    return ("duplicate" if same else "stale"), held
+            connection.execute(
+                "INSERT INTO consent_records (tenant_id, contact_id, consent_revision, status, record, received_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (tenant_id, contact_id, revision, status, body, iso()),
+            )
+        return "applied", revision
 
     def suppress_contact(
         self, tenant_id: str, contact_id: str, reason: str

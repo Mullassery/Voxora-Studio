@@ -60,7 +60,10 @@ CALL_TRANSITIONS: Dict[str, FrozenSet[str]] = {
 RECIPIENT_TRANSITIONS: Dict[str, FrozenSet[str]] = {
     "pending": frozenset({"queued", "skipped", "canceled", "suppressed"}),
     "queued": frozenset({"dialing", "skipped", "canceled", "suppressed"}),
-    "dialing": frozenset({"queued", "completed", "failed", "canceled", "skipped"}),
+    # "suppressed": the pre-dial check runs after the recipient is claimed
+    # (status "dialing"), so a suppression or consent withdrawal that lands
+    # between claim and dial must be able to end the recipient here.
+    "dialing": frozenset({"queued", "completed", "failed", "canceled", "skipped", "suppressed"}),
     "completed": frozenset(),
     "failed": frozenset({"queued"}),
     "canceled": frozenset(),
