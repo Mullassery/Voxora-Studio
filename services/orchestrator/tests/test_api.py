@@ -429,3 +429,78 @@ def test_ai_decide_unknown_profile_is_501_with_configured_list(
     body = response.json()
     assert body["error"]["code"] == "model_profile_unknown"
     assert "default" in body["error"]["details"]["configured"]
+
+
+def test_call_activity_is_pushed_to_the_contacts_crm(client) -> None:
+    from tests.test_squid_adapter import PEOPLE
+    from voxora.crm.squid import SquidCrmAdapter
+
+    connection = client.post(
+        "/api/v1/integrations/crm/connections",
+        headers=AUTH,
+        json={"provider": "squid", "name": "activity", "base_url": "http://127.0.0.1:3000", "api_key": "api_activity"},
+    ).json()
+    mapper = SquidCrmAdapter(base_url="http://x", api_key="k")
+    records = [mapper.map_record(person) for person in PEOPLE]
+    written: List[tuple] = []
+
+    class InjectedAdapter(CrmAdapter):
+        provider = "squid"
+
+        def capabilities(self) -> CrmCapabilities:
+            return SquidCrmAdapter.capabilities()
+
+        def test_connection(self) -> ConnectionTest:
+            return ConnectionTest(True, "ok", {})
+
+        def describe_fields(self) -> List[FieldInfo]:
+            return []
+
+        def list_contacts(self, limit: int = 100, offset: int = 0) -> ContactPage:
+            return ContactPage(records[offset : offset + limit], len(records), False)
+
+        def create_call_activity(self, external_id, activity):
+            written.append((external_id, activity))
+            return {"provider": "squid", "noteId": "note-1", "noteTargetId": "target-1"}
+
+    app = client.app
+    app._adapter_for = lambda connection: InjectedAdapter()  # type: ignore[attr-defined]
+    synced = client.post(
+        f"/api/v1/integrations/crm/connections/{connection['id']}/sync",
+        headers=AUTH,
+        json={"limit": 100, "max_pages": 1},
+    ).json()
+    contact_id = synced["contactIds"][0]
+    client.patch(f"/api/v1/contacts/{contact_id}/consent", headers=AUTH, json={"state": "granted", "source": "test"})
+    campaign_id = _create_campaign(client, [contact_id])
+    client.post(f"/api/v1/campaigns/{campaign_id}/start", headers=OPERATOR)
+    app.state.engine.run_until_idle()
+    call = client.get(f"/api/v1/calls?campaign_id={campaign_id}", headers=AUTH).json()["data"][0]
+
+    url = f"/api/v1/integrations/crm/connections/{connection['id']}/calls/{call['id']}/activity"
+    assert client.post(url, headers=VIEWER).status_code == 403
+    response = client.post(url, headers=AUTH)
+    assert response.status_code == 200, response.text
+    assert response.json()["noteId"] == "note-1"
+    external_id, activity = written[0]
+    assert external_id == records[0].external_id
+    assert activity["callId"] == call["id"]
+    assert activity["status"] == "completed"
+    assert "phone" not in activity and "email" not in activity
+    actions = [item["action"] for item in client.get("/api/v1/audit", headers=AUTH).json()["data"]]
+    assert "crm.call_activity" in actions
+
+    # A call for a contact from another source is refused, not misfiled.
+    listed = client.get("/api/v1/contacts?limit=100", headers=AUTH).json()["data"]
+    demo = next(contact for contact in listed if contact["provider"] == "local")
+    client.patch(f"/api/v1/contacts/{demo['id']}/consent", headers=AUTH, json={"state": "granted", "source": "test"})
+    other_campaign = _create_campaign(client, [demo["id"]])
+    client.post(f"/api/v1/campaigns/{other_campaign}/start", headers=OPERATOR)
+    app.state.engine.run_until_idle()
+    other_call = client.get(f"/api/v1/calls?campaign_id={other_campaign}", headers=AUTH).json()["data"][0]
+    refused = client.post(
+        f"/api/v1/integrations/crm/connections/{connection['id']}/calls/{other_call['id']}/activity",
+        headers=AUTH,
+    )
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "contact_not_from_connection"

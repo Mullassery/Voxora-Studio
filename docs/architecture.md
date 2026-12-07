@@ -112,11 +112,14 @@ contracts from `Squid-CRM` (commit `015a2e8`):
   event id before processing.
 - Person fields map `.name.firstName/.lastName`, `.emails.primaryEmail`,
   `.phones.primaryPhoneNumber/primaryPhoneCallingCode`.
-- Honest capability declaration: Squid exposes no consent, suppression, or
-  call-activity objects, so the adapter reports `consent_supported=False`,
-  `suppression_supported=False`, `call_activity_supported=False`. Field
-  sync of those objects returns an explicit `NotSupportedError` instead of
-  failing silently.
+- Honest capability declaration: Squid exposes no consent or suppression
+  objects, so the adapter reports `consent_read=False` and
+  `suppression_read=False`; reading them raises `NotSupportedError` instead
+  of failing silently.
+- Call activity (`call_activity_write=True`) is a Squid note (`/rest/notes`)
+  linked to the person by a note target (`/rest/noteTargets`). Both writes
+  carry `Idempotency-Key`s derived from the Voxora call id. The note holds
+  call metadata only.
 - Redirect flows: not implemented (returned as unsupported in the catalog).
 
 ## Voice runtime (Rust)

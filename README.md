@@ -234,7 +234,7 @@ cd apps/console && npm run build
 - [PyInterviewBot](../PyInterviewBot) — interview methodology and rubric scoring; Voxora owns telephony, call state, and agent runtime.
 - [PyReverseETL](../PyReverseETL) — activation layer that pushes segments to CRM and marketing destinations.
 - [PyCustomerHub](../PyCustomerHub) — CDP ingestion infrastructure that can feed Voxora's contact and audience imports.
-- [Squid-CRM](../Squid) — contact source. Squid exposes no consent, suppression or call-activity API, so the adapter declares `consent_read`, `suppression_read` and `call_activity_write` unsupported: consent shows as `unknown` until it is recorded in Voxora, and call outcomes stay in Voxora's audit trail rather than being written back to Squid.
+- [Squid-CRM](../Squid) — contact source and call-outcome sink. Squid exposes no consent or suppression API, so the adapter declares `consent_read` and `suppression_read` unsupported, and consent shows as `unknown` until it is recorded in Voxora. Call outcomes are written back as a Squid note on the person: `POST /api/v1/integrations/crm/connections/{connection_id}/calls/{call_id}/activity` sends one finished call (status, disposition, timing, campaign; no phone, email or transcript). Writes are keyed by call id, so a retry replays instead of adding a second note. A call whose contact came from another source is refused with `409 contact_not_from_connection`.
 
 [Browse all projects →](../Mullassery-profile)
 

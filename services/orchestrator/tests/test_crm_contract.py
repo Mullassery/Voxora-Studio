@@ -181,11 +181,11 @@ def test_contract_unsupported_operations_raise(adapter_factory) -> None:
     adapter = adapter_factory()
     capabilities = adapter.capabilities()
     if capabilities.call_activity_write:
-        result = adapter.create_call_activity("x", {"summary": "test"})
+        result = adapter.create_call_activity("x", {"callId": "call-1", "status": "completed"})
         assert result
     else:
         with pytest.raises(NotSupportedError):
-            adapter.create_call_activity("x", {"summary": "test"})
+            adapter.create_call_activity("x", {"callId": "call-1", "status": "completed"})
 
 
 @pytest.mark.parametrize("adapter_factory", ADAPTERS)

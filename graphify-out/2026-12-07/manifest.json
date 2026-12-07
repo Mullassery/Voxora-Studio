@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "services/ai-runtime/src/voxora_ai/openrouter.py": {
-    "mtime": 1794434257.2440479,
-    "seen": 1794442394.266526,
-    "ast_hash": "92823019af159f3a7b51d316f7f788e7",
+    "mtime": 1796580891.4783762,
+    "seen": 1796593301.9202719,
+    "ast_hash": "73a6ea4f7f3c56e840b572c5b5c7a2c6",
     "semantic_hash": ""
   },
   "services/ai-runtime/tests/test_engine.py": {
@@ -186,9 +186,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/pyproject.toml": {
-    "mtime": 1795122984.4365427,
-    "seen": 1795123457.311092,
-    "ast_hash": "a7d123abff3d5d9ecf20c4848731e789",
+    "mtime": 1796593296.479769,
+    "seen": 1796593301.9202728,
+    "ast_hash": "8dea27dee1185091e109902ac6abd472",
     "semantic_hash": ""
   },
   "services/orchestrator/scripts/generate_ts_client.py": {
@@ -198,9 +198,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/__init__.py": {
-    "mtime": 1795122995.9687078,
-    "seen": 1795123457.311093,
-    "ast_hash": "adda081a3e100be034f42bb376d7319a",
+    "mtime": 1796593296.4825022,
+    "seen": 1796593301.920274,
+    "ast_hash": "13bda62367e83437a4011700c5ae0d2d",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/__main__.py": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/config.py": {
-    "mtime": 1795122674.4213748,
-    "seen": 1795122828.70414,
-    "ast_hash": "e92f026e9ce503d2070ef62e16654118",
+    "mtime": 1796590402.3477216,
+    "seen": 1796593301.920276,
+    "ast_hash": "ff50d96f390a93ab4aa9f2d76c8c0a89",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/crm/__init__.py": {
@@ -564,15 +564,15 @@
     "semantic_hash": ""
   },
   ".github/workflows/ci.yml": {
-    "mtime": 1793543141.1690338,
-    "seen": 1794442394.266551,
-    "ast_hash": "b05de150d20a0824c5e065a662bc1c06",
+    "mtime": 1796581753.498696,
+    "seen": 1796593301.920307,
+    "ast_hash": "39970b5d837048acb3345707973a8df7",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795336648.626303,
-    "seen": 1795337564.175596,
-    "ast_hash": "e8e8d3015b850c16343c7c4db4a54e80",
+    "mtime": 1796593296.4851675,
+    "seen": 1796593301.920307,
+    "ast_hash": "d51a857994e03e63cebc09a086cec5cf",
     "semantic_hash": ""
   },
   "apps/console/index.html": {
@@ -612,9 +612,9 @@
     "semantic_hash": ""
   },
   "docs/migration/migration-adr.md": {
-    "mtime": 1793666338.2882428,
-    "seen": 1794442394.266554,
-    "ast_hash": "c55c182803104e39d6fffa6ea0ee4162",
+    "mtime": 1796579261.1724539,
+    "seen": 1796593301.92031,
+    "ast_hash": "60dbdab96f8ba19a9df32a48bad0d98d",
     "semantic_hash": ""
   },
   "docs/risks-and-assumptions.md": {
@@ -816,15 +816,15 @@
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-13-audio-variants-design.md": {
-    "mtime": 1794682666.0150604,
-    "seen": 1795122546.599411,
-    "ast_hash": "a1da9cdfa8e1ebf3cd7423a9957f6f19",
+    "mtime": 1796117892.4550536,
+    "seen": 1796593301.9203148,
+    "ast_hash": "3be457d8f141387ff7b5532a70c1e951",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-13-longform-generation-design.md": {
-    "mtime": 1794874337.2184842,
-    "seen": 1795122546.599411,
-    "ast_hash": "5f2bee7df1914a369123c1c752ed577e",
+    "mtime": 1796117891.2796283,
+    "seen": 1796593301.9203148,
+    "ast_hash": "5baeb7a7ad86a15ad6e4e0112e71be0f",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-13-voice-boost-settings-design.md": {

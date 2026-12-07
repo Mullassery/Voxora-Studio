@@ -2275,6 +2275,55 @@ def create_app(
         app.state.db.audit(principal.tenant_id, principal.name, "crm.sync", "connection", connection_id, {"imported": result["imported"], "updated": result["updated"], "failed": result["failed"]})
         return result
 
+    @app.post("/api/v1/integrations/crm/connections/{connection_id}/calls/{call_id}/activity")
+    def write_call_activity(
+        connection_id: str,
+        call_id: str,
+        principal: TenantPrincipal = Depends(_principal_from_request),
+    ) -> Dict[str, Any]:
+        """Push one finished call's outcome to the CRM the contact came from.
+
+        Idempotent per call: the adapter derives its write keys from the call
+        id, so a retry replays instead of adding a second activity.
+        """
+        from .crm.base import CrmError, NotSupportedError
+
+        _require_writer(principal)
+        db = app.state.db
+        connection = db.get_connection(principal.tenant_id, connection_id)
+        if not connection:
+            raise ApiError(404, "CRM connection not found", "connection_not_found")
+        call = db.get_call(principal.tenant_id, call_id)
+        if not call:
+            raise ApiError(404, "Call not found", "call_not_found")
+        if call["status"] in {"queued", "dialing", "ringing", "in_progress"}:
+            raise ApiError(409, "Call has not finished", "call_in_flight")
+        contact = db.get_contact(principal.tenant_id, call["contact_id"])
+        if not contact or contact["provider"] != connection["provider"]:
+            raise ApiError(409, "The call's contact did not come from this CRM connection", "contact_not_from_connection")
+        adapter = app._adapter_for(connection)  # type: ignore[attr-defined]
+        if not adapter.capabilities().call_activity_write:
+            raise ApiError(409, "This CRM does not accept call activity", "call_activity_unsupported")
+        activity = {
+            "callId": call["id"],
+            "status": call["status"],
+            "disposition": call.get("disposition"),
+            "startedAt": call.get("started_at"),
+            "endedAt": call.get("ended_at"),
+            "durationMs": call.get("duration_ms"),
+            "direction": call.get("direction"),
+            "campaignId": call.get("campaign_id"),
+            "simulated": bool(call.get("simulated")),
+        }
+        try:
+            result = adapter.create_call_activity(contact["external_id"], activity)
+        except NotSupportedError as error:
+            raise ApiError(409, str(error), "call_activity_unsupported") from None
+        except CrmError as error:
+            raise ApiError(502, f"CRM rejected the call activity: {error}", "call_activity_failed") from None
+        db.audit(principal.tenant_id, principal.name, "crm.call_activity", "call", call_id, {"connectionId": connection_id, "provider": connection["provider"]})
+        return {"callId": call_id, "connectionId": connection_id, **result}
+
     @app.get("/api/v1/integrations/crm/sync-jobs")
     def list_sync_jobs(principal: TenantPrincipal = Depends(_principal_from_request)) -> Dict[str, Any]:
         return {"data": app.state.db.list_sync_jobs(principal.tenant_id)}

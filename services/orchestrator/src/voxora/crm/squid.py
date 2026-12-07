@@ -6,8 +6,9 @@ Contracts were read from Mullassery/Squid-CRM at commit 015a2e8:
 - API-key bearer auth + workspace-scoped Idempotency-Key: docs/api.md
 - Webhook envelope v1 + HMAC signature: crates/squid-api/src/rest.rs
 
-Squid has no consent, suppression, or call-activity object. Those capabilities
-are declared false rather than simulated.
+Squid has no consent or suppression object; those capabilities are declared
+false rather than simulated. Call activity is written as a Squid note linked
+to the person through a note target (``/rest/notes`` + ``/rest/noteTargets``).
 """
 
 from __future__ import annotations
@@ -88,7 +89,7 @@ class SquidCrmAdapter(CrmAdapter):
             contact_update=True,
             consent_read=False,
             suppression_read=False,
-            call_activity_write=False,
+            call_activity_write=True,
             webhook_ingest=True,
             cursor_pagination=False,
             offset_pagination=True,
@@ -141,7 +142,7 @@ class SquidCrmAdapter(CrmAdapter):
             FieldInfo("locale", "", False, False, "Not present on Squid person"),
             FieldInfo("consent_state", "", False, False, "Not present on Squid person; set locally"),
             FieldInfo("suppression", "", False, False, "Use the Voxora suppression list"),
-            FieldInfo("call_activity", "", False, False, "No call/activity object in Squid"),
+            FieldInfo("call_activity", "note", True, False, "Written as a note on the person"),
         ]
 
     def list_contacts(self, limit: int = 100, offset: int = 0) -> ContactPage:
@@ -191,6 +192,57 @@ class SquidCrmAdapter(CrmAdapter):
         if not isinstance(person, dict):
             raise CrmError("Squid response did not contain data.updatePerson", status=response.status)
         return self._map_person(person)
+
+    def create_call_activity(self, external_id: str, activity: Dict[str, Any]) -> Dict[str, Any]:
+        """Record a call outcome as a note on the Squid person.
+
+        The note carries call metadata only (status, disposition, timing), no
+        transcript, phone number or email. Both writes use keys derived from
+        the call id, so re-sending the same call replays instead of adding a
+        second note.
+        """
+        call_id = str(activity.get("callId") or "").strip()
+        if not call_id:
+            raise CrmError("call activity requires callId")
+        if not external_id:
+            raise CrmError("call activity requires a Squid person id")
+        status = _string(activity.get("status")) or "unknown"
+        disposition = _string(activity.get("disposition"))
+        lines = [f"- Status: {status}"]
+        if disposition:
+            lines.append(f"- Disposition: {disposition}")
+        for label, key in (
+            ("Started", "startedAt"),
+            ("Ended", "endedAt"),
+            ("Duration (ms)", "durationMs"),
+            ("Direction", "direction"),
+            ("Campaign", "campaignId"),
+        ):
+            value = activity.get(key)
+            if value not in (None, ""):
+                lines.append(f"- {label}: {value}")
+        if activity.get("simulated"):
+            lines.append("- Simulated: yes")
+        lines.append(f"- Voxora call: {call_id}")
+        title = f"Voxora call: {disposition or status}"
+        note_response = self._request(
+            "POST",
+            "/rest/notes",
+            payload={"title": title, "bodyV2": {"markdown": "\n".join(lines)}},
+            idempotency_key=f"voxora-call-note:{call_id}",
+        )
+        note = ((note_response.json() or {}).get("data") or {}).get("createNote") or {}
+        note_id = note.get("id")
+        if not note_id:
+            raise CrmError("Squid response did not contain data.createNote.id", status=note_response.status)
+        target_response = self._request(
+            "POST",
+            "/rest/noteTargets",
+            payload={"noteId": note_id, "targetPersonId": external_id},
+            idempotency_key=f"voxora-call-note-target:{call_id}",
+        )
+        target = ((target_response.json() or {}).get("data") or {}).get("createNoteTarget") or {}
+        return {"provider": self.provider, "noteId": note_id, "noteTargetId": target.get("id")}
 
     def map_record(self, person: Dict[str, Any]) -> CanonicalContact:
         """Map a raw Squid person payload (REST or webhook) to a canonical contact."""

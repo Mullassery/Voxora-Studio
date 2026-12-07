@@ -91,6 +91,10 @@ class FakeSquidTransport:
         if path.startswith(f"{BASE}/rest/people/") and method == "PATCH":
             person_id = path[len(f"{BASE}/rest/people/"):]
             return HttpResponse(200, {"content-type": "application/json"}, json.dumps({"data": {"updatePerson": {**PEOPLE[0], "id": person_id}}}).encode())
+        if path == f"{BASE}/rest/notes" and method == "POST":
+            return HttpResponse(201, {"content-type": "application/json"}, json.dumps({"data": {"createNote": {"id": "note-1"}}}).encode())
+        if path == f"{BASE}/rest/noteTargets" and method == "POST":
+            return HttpResponse(201, {"content-type": "application/json"}, json.dumps({"data": {"createNoteTarget": {"id": "target-1"}}}).encode())
         return HttpResponse(404, {}, json.dumps({"statusCode": 404, "error": "NotFoundException", "messages": ["Record not found"]}).encode())
 
 
@@ -109,7 +113,7 @@ def test_capabilities_declared() -> None:
     capabilities = adapter().capabilities().as_dict()
     assert capabilities["contactList"] is True
     assert capabilities["consentRead"] is False
-    assert capabilities["callActivityWrite"] is False
+    assert capabilities["callActivityWrite"] is True
     assert capabilities["suppressionRead"] is False
     assert capabilities["webhookIngest"] is True
 
@@ -195,4 +199,36 @@ def test_field_discovery_marks_unsupported_capabilities() -> None:
     fields = {f.canonical_field: f for f in adapter(transport=FakeSquidTransport()).describe_fields()}
     assert fields["phone"].supported is True
     assert fields["consent_state"].supported is False
-    assert fields["call_activity"].supported is False
+    assert fields["call_activity"].supported is True
+
+
+def test_call_activity_is_a_note_on_the_person() -> None:
+    transport = FakeSquidTransport()
+    result = adapter(transport).create_call_activity(
+        "person-1",
+        {
+            "callId": "call-42",
+            "status": "completed",
+            "disposition": "answered",
+            "durationMs": 61000,
+            "phone": "+15551230000",
+        },
+    )
+    assert result == {"provider": "squid", "noteId": "note-1", "noteTargetId": "target-1"}
+    note, target = transport.requests
+    assert note["url"] == f"{BASE}/rest/notes"
+    assert note["headers"]["Idempotency-Key"] == "voxora-call-note:call-42"
+    assert note["body"]["title"] == "Voxora call: answered"
+    markdown = note["body"]["bodyV2"]["markdown"]
+    assert "Duration (ms): 61000" in markdown
+    # Call metadata only: no phone number or other contact details.
+    assert "+1555" not in markdown
+    assert target["body"] == {"noteId": "note-1", "targetPersonId": "person-1"}
+    assert target["headers"]["Idempotency-Key"] == "voxora-call-note-target:call-42"
+
+
+def test_call_activity_requires_call_id() -> None:
+    from voxora.crm.base import CrmError
+
+    with pytest.raises(CrmError):
+        adapter().create_call_activity("person-1", {"status": "completed"})
