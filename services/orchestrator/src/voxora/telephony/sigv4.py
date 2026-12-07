@@ -14,7 +14,7 @@ import hmac
 import urllib.parse
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 
 @dataclass(frozen=True)
@@ -128,3 +128,85 @@ def sign_request(
         f"SignedHeaders={signed_headers}, Signature={signature}"
     )
     return out
+
+
+_STS_NS = "{https://sts.amazonaws.com/doc/2011-06-15/}"
+
+
+def assume_role_credentials(
+    role_arn: str,
+    source: CredentialsProvider,
+    region: str,
+    session_name: str = "voxora-studio",
+    external_id: Optional[str] = None,
+    duration_seconds: int = 3600,
+    transport: Any = None,
+    refresh_margin_seconds: int = 300,
+) -> CredentialsProvider:
+    """STS AssumeRole (Query API, SigV4 service `sts`) with cached refresh.
+
+    `source` supplies the caller's identity (static keys or the botocore
+    chain); the assumed role's short-lived credentials are cached until
+    `refresh_margin_seconds` before their Expiration.
+    """
+    import threading
+    import xml.etree.ElementTree as ET
+
+    if transport is None:
+        from ..crm.http import UrllibTransport
+
+        transport = UrllibTransport()
+    url = f"https://sts.{region}.amazonaws.com/"
+    lock = threading.Lock()
+    cache: Dict[str, Any] = {"creds": None, "expires": None}
+
+    def fetch() -> AwsCredentials:
+        form = {
+            "Action": "AssumeRole",
+            "Version": "2011-06-15",
+            "RoleArn": role_arn,
+            "RoleSessionName": session_name,
+            "DurationSeconds": str(duration_seconds),
+        }
+        if external_id:
+            form["ExternalId"] = external_id
+        body = urllib.parse.urlencode(form).encode("utf-8")
+        headers = sign_request(
+            "POST",
+            url,
+            {"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"},
+            body,
+            source(),
+            region,
+            "sts",
+        )
+        response = transport.request("POST", url, headers, body, 15.0)
+        if not 200 <= response.status < 300:
+            snippet = response.body.decode("utf-8", errors="replace")[:300]
+            raise RuntimeError(f"STS AssumeRole failed ({response.status}): {snippet}")
+        root = ET.fromstring(response.body)
+        node = root.find(f"{_STS_NS}AssumeRoleResult/{_STS_NS}Credentials")
+        if node is None:
+            raise RuntimeError("STS AssumeRole response has no Credentials")
+
+        def text(tag: str) -> str:
+            value = node.findtext(f"{_STS_NS}{tag}")
+            if not value:
+                raise RuntimeError(f"STS AssumeRole response is missing {tag}")
+            return value
+
+        expires = datetime.fromisoformat(text("Expiration").replace("Z", "+00:00"))
+        cache["expires"] = expires
+        return AwsCredentials(text("AccessKeyId"), text("SecretAccessKey"), text("SessionToken"))
+
+    def provide() -> AwsCredentials:
+        with lock:
+            expires = cache["expires"]
+            now = datetime.now(timezone.utc)
+            if cache["creds"] is None or expires is None or (
+                (expires - now).total_seconds() < refresh_margin_seconds
+            ):
+                cache["creds"] = fetch()
+            return cache["creds"]
+
+    return provide

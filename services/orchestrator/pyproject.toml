@@ -22,6 +22,11 @@ voice = [
 ]
 # VOXORA_WEBHOOK_TRANSPORT=pyreverseetl: signed delivery, retries and
 # dead-lettering through PyReverseETL's WebhookConnector.
+# Amazon Connect: resolve AWS credentials through the standard provider chain
+# (instance/task roles, SSO, profiles) instead of static keys.
+aws = [
+  "botocore>=1.34",
+]
 reverse-etl = [
   "pyreverseetl>=3.6.0",
 ]

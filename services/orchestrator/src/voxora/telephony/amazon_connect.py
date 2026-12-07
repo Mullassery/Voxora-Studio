@@ -58,6 +58,20 @@ UNANSWERED_REASON_MAP: Dict[str, tuple] = {
 }
 _UNANSWERED_DEFAULT = ("no_answer", "no_answer", True)
 
+# answeringMachineDetectionStatus (outbound campaign traffic with AMD on)
+# -> (call target state, disposition, retryable). Statuses not listed here
+# (HUMAN_ANSWERED, AMD_UNRESOLVED, AMD_NOT_APPLICABLE, AMD_ERROR) fall back to
+# the connected/disconnectReason mapping.
+AMD_STATUS_MAP: Dict[str, tuple] = {
+    "VOICEMAIL_BEEP": ("completed", "voicemail", False),
+    "VOICEMAIL_NO_BEEP": ("completed", "voicemail", False),
+    "AMD_UNANSWERED": ("no_answer", "no_answer", True),
+    "SIT_TONE_BUSY": ("busy", "busy", True),
+    "SIT_TONE_INVALID_NUMBER": ("failed", "invalid_number", False),
+    "SIT_TONE_DETECTED": ("failed", "carrier_failure", False),
+    "FAX_MACHINE_DETECTED": ("failed", "fax_machine", False),
+}
+
 
 class AmazonConnectError(RuntimeError):
     def __init__(
@@ -90,7 +104,14 @@ class AmazonConnectTelephonyAdapter(TelephonyAdapter):
         timeout: float = 20.0,
         max_retries: int = 2,
         retry_backoff: float = 0.25,
+        campaign_id: Optional[str] = None,
+        answer_machine_detection: bool = False,
+        await_answer_machine_prompt: bool = False,
     ):
+        if answer_machine_detection and not campaign_id:
+            # Connect only honours AnswerMachineDetectionConfig on
+            # TrafficType=CAMPAIGN contacts, which require a CampaignId.
+            raise ValueError("Amazon Connect answering-machine detection requires a campaign id")
         if not (source_phone_number or queue_id):
             raise ValueError("Amazon Connect needs a source phone number or a queue id")
         self.region = region
@@ -105,8 +126,41 @@ class AmazonConnectTelephonyAdapter(TelephonyAdapter):
         self.timeout = timeout
         self.max_retries = max(0, max_retries)
         self.retry_backoff = max(0.0, retry_backoff)
+        self.campaign_id = campaign_id
+        self.answer_machine_detection = answer_machine_detection
+        self.await_answer_machine_prompt = await_answer_machine_prompt
         self._results: Dict[str, TelephonyResult] = {}
         self.cancelled: set = set()
+
+    # ---------------------------------------------------------- connectivity
+    def test_connection(self) -> Dict[str, Any]:
+        """DescribeInstance + DescribeContactFlow: proves credentials, region,
+        instance and flow without placing a call. Never raises."""
+        checks = []
+        for name, path in (
+            ("instance", f"/instance/{self.instance_id}"),
+            ("contactFlow", f"/contact-flows/{self.instance_id}/{self.contact_flow_id}"),
+        ):
+            try:
+                response = self._request("GET", path, None)
+                body = response.json() or {}
+                detail = body.get("Instance") or body.get("ContactFlow") or {}
+                checks.append(
+                    {
+                        "check": name,
+                        "ok": True,
+                        "status": detail.get("InstanceStatus") or detail.get("State"),
+                    }
+                )
+            except Exception as error:  # noqa: BLE001 - reported, not raised
+                checks.append({"check": name, "ok": False, "error": str(error)[:300]})
+        return {
+            "provider": self.provider,
+            "region": self.region,
+            "ok": all(check["ok"] for check in checks),
+            "checks": checks,
+            "callsPlaced": 0,
+        }
 
     # ------------------------------------------------------------------ dial
     def start_call(self, request: CallRequest) -> TelephonyResult:
@@ -133,6 +187,14 @@ class AmazonConnectTelephonyAdapter(TelephonyAdapter):
             payload["SourcePhoneNumber"] = source
         if self.queue_id:
             payload["QueueId"] = self.queue_id
+        if self.campaign_id:
+            payload["CampaignId"] = self.campaign_id
+            payload["TrafficType"] = "CAMPAIGN"
+            if self.answer_machine_detection:
+                payload["AnswerMachineDetectionConfig"] = {
+                    "EnableAnswerMachineDetection": True,
+                    "AwaitAnswerMachinePrompt": self.await_answer_machine_prompt,
+                }
         response = self._request("PUT", "/contact/outbound-voice", payload)
         body = response.json() or {}
         contact_id = str(body.get("ContactId") or "")
@@ -243,12 +305,17 @@ class AmazonConnectTelephonyAdapter(TelephonyAdapter):
         reason = str(detail.get("disconnectReason") or "").strip().upper()
         connected_at = detail.get("connectedToSystemTimestamp")
         ended_at = detail.get("disconnectTimestamp") or received_at or _iso()
-        if connected_at:
+        amd = str(detail.get("answeringMachineDetectionStatus") or "").strip().upper()
+        if amd in AMD_STATUS_MAP:
+            target, disposition, retryable = AMD_STATUS_MAP[amd]
+        elif connected_at:
             target, disposition, retryable = "completed", "answered", False
         else:
             target, disposition, retryable = UNANSWERED_REASON_MAP.get(reason, _UNANSWERED_DEFAULT)
         duration_ms = _duration_ms(connected_at, ended_at) if connected_at else 0
         ok = target == "completed"
+        if not ok:
+            duration_ms = 0
         return TelephonyResult(
             ok=ok,
             provider=self.provider,
@@ -265,7 +332,11 @@ class AmazonConnectTelephonyAdapter(TelephonyAdapter):
                 TelephonyEvent(
                     "disconnected",
                     received_at or _iso(),
-                    {"source": "amazon-connect-event", "disconnectReason": reason or None},
+                    {
+                        "source": "amazon-connect-event",
+                        "disconnectReason": reason or None,
+                        "answeringMachineDetectionStatus": amd or None,
+                    },
                 )
             ],
             answered_at=str(connected_at) if connected_at else None,
@@ -273,9 +344,11 @@ class AmazonConnectTelephonyAdapter(TelephonyAdapter):
         )
 
     # -------------------------------------------------------------------- IO
-    def _request(self, method: str, path: str, payload: Dict[str, Any]) -> HttpResponse:
+    def _request(
+        self, method: str, path: str, payload: Optional[Dict[str, Any]]
+    ) -> HttpResponse:
         url = f"{self.endpoint}{path}"
-        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        body = b"" if payload is None else json.dumps(payload, separators=(",", ":")).encode("utf-8")
         attempts = 1 + self.max_retries
         last_error: Optional[AmazonConnectError] = None
         for attempt in range(attempts):
@@ -284,14 +357,18 @@ class AmazonConnectTelephonyAdapter(TelephonyAdapter):
             headers = sign_request(
                 method,
                 url,
-                {"Content-Type": "application/json", "Accept": "application/json"},
+                {"Accept": "application/json"}
+                if payload is None
+                else {"Content-Type": "application/json", "Accept": "application/json"},
                 body,
                 self.credentials(),
                 self.region,
                 SERVICE,
             )
             try:
-                response = self.transport.request(method, url, headers, body, self.timeout)
+                response = self.transport.request(
+                    method, url, headers, body if payload is not None else None, self.timeout
+                )
             except ConnectionError as connection_error:
                 last_error = AmazonConnectError(str(connection_error), retryable=True)
                 if attempt + 1 < attempts:

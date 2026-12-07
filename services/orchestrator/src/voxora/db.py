@@ -2102,7 +2102,9 @@ class Database:
         """Session-sourced call row (campaign column carries the session id)."""
         call_id = new_id("call")
         idempotency_key = f"vxs:{session_id}:1"
-        simulated = settings.telephony_provider != "twilio" or not settings.allow_live_calls
+        from .config import is_live_telephony
+
+        simulated = not is_live_telephony(settings)
         now = iso()
         with self._write() as connection:
             connection.execute(
@@ -2187,12 +2189,15 @@ class Database:
             ).fetchone()
         return self._decode(row) if row else None
 
-    def get_call_by_provider_call_id(self, provider_call_id: str) -> Optional[Dict[str, Any]]:
-        """Provider callbacks carry only their SID; lookup unconditionally."""
+    def get_call_by_provider_call_id(
+        self, provider_call_id: str, provider: str = "twilio"
+    ) -> Optional[Dict[str, Any]]:
+        """Provider callbacks carry only their call id (Twilio CallSid, Connect
+        ContactId); lookup is scoped by provider, not tenant."""
         with self._read() as connection:
             row = connection.execute(
                 "SELECT * FROM calls WHERE provider=? AND provider_call_id=?",
-                ("twilio", provider_call_id),
+                (provider, provider_call_id),
             ).fetchone()
         return self._decode(row) if row else None
 

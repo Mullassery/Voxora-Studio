@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import uuid
 from contextlib import asynccontextmanager, suppress
@@ -202,13 +203,26 @@ def _telephony_capabilities(settings: Any) -> Dict[str, Any]:
             "mid_call_instructions": False,
             "message": "Twilio Live: statuses settle via callbacks; mid-call instructions need Twilio's speech modification API (not wired in this slice).",
         }
+    if provider == "amazon-connect" and settings.allow_live_calls:
+        return {
+            "provider": provider,
+            "simulated": False,
+            "final_on_place": False,
+            "transcript": False,
+            "mid_call_instructions": False,
+            "message": (
+                "Amazon Connect Live: statuses settle via EventBridge contact events; the "
+                "contact flow owns the audio until the Voxora media bridge is built."
+            ),
+        }
+    label = "Amazon Connect" if provider == "amazon-connect" else "Twilio"
     return {
         "provider": provider,
         "simulated": True,
         "final_on_place": False,
         "transcript": False,
         "mid_call_instructions": False,
-        "message": "Dry-run Twilio contract adapter.",
+        "message": f"Dry-run {label} contract adapter.",
     }
 
 
@@ -268,7 +282,7 @@ async def lifespan(app: FastAPI):
     app.state.engine = CampaignEngine(
         db=app.state.db,
         telephony=app.state.telephony,
-        from_number=settings.twilio_from_number if settings.allow_live_calls else None,
+        from_number=settings.outbound_from_number,
         worker_threads=settings.worker_threads,
         global_concurrency=settings.global_concurrency,
         settings=settings,
@@ -877,8 +891,7 @@ def create_app(
                 "webhook_url": payload.webhook_url,
                 "session_metadata": session_metadata,
                 "provider": app.state.settings.telephony_provider,
-                "simulated": app.state.settings.telephony_provider != "twilio"
-                or not app.state.settings.allow_live_calls,
+                "simulated": not app.state.settings.live_telephony,
                 "voice_boost": (
                     payload.voice_boost.model_dump(exclude_unset=True)
                     if payload.voice_boost is not None
@@ -930,13 +943,13 @@ def create_app(
         app.state.db.update_call(
             tenant_id,
             call["id"],
-            target="dialing" if app.state.settings.telephony_provider != "twilio" else "dialing",
+            target="dialing",
         )
         request = CallRequest(
             call_id=call["id"],
             campaign_id=session["id"],
             to_number=payload.contact.phone,
-            from_number=app.state.settings.twilio_from_number,
+            from_number=app.state.settings.outbound_from_number,
             idempotency_key=call["idempotency_key"],
             attempt=1,
             dry_run=bool(call["simulated"]),
@@ -2449,6 +2462,77 @@ def create_app(
         if outcome == "unknown_call":
             raise HTTPException(status_code=404, detail=_error_body("call_not_found", "No call matches CallSid"))
         return Response(content="<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response/>", media_type="application/xml")
+
+    # ----------------------------------------------------- amazon connect
+    # EventBridge forwards "Amazon Connect Contact Event"s through an API
+    # destination. Its connection authenticates with an API-key header
+    # (X-Voxora-Connect-Secret = AMAZON_CONNECT_EVENT_SECRET); events for any
+    # other Connect instance are rejected. In-flight lifecycle events are
+    # acknowledged; DISCONNECTED settles the call through the same engine
+    # path as every other async provider.
+
+    @app.post("/api/v1/telephony/amazon-connect/events")
+    async def amazon_connect_event(request: Request) -> JSONResponse:
+        settings = request.app.state.settings
+        secret = settings.amazon_connect_event_secret
+        adapter = request.app.state.telephony
+        if settings.telephony_provider != "amazon-connect" or not secret:
+            raise HTTPException(
+                status_code=503,
+                detail=_error_body(
+                    "amazon_connect_not_configured",
+                    "Amazon Connect events require AMAZON_CONNECT_EVENT_SECRET",
+                ),
+            )
+        from .security import safe_equal
+
+        if not safe_equal(secret, request.headers.get("x-voxora-connect-secret") or ""):
+            raise HTTPException(status_code=403, detail=_error_body("invalid_secret", "Amazon Connect event secret mismatch"))
+        from .telephony.amazon_connect import AmazonConnectError, unwrap_event
+
+        try:
+            detail = unwrap_event(json.loads((await request.body()) or b"null"))
+        except (ValueError, AmazonConnectError) as error:
+            raise HTTPException(status_code=400, detail=_error_body("invalid_event", str(error))) from error
+        if not adapter.owns_instance(detail.get("instanceArn")):
+            raise HTTPException(status_code=403, detail=_error_body("foreign_instance", "Event is not from the configured Connect instance"))
+        contact_id = str(detail.get("contactId") or "")
+        if not contact_id:
+            raise HTTPException(status_code=400, detail=_error_body("missing_contact_id", "contactId is required"))
+        db = request.app.state.db
+        call = db.get_call_by_provider_call_id(contact_id, "amazon-connect")
+        if call is None:
+            # Contacts Voxora did not start (inbound, agent-initiated) share
+            # the event bus; acknowledge so EventBridge does not retry them.
+            return JSONResponse(status_code=202, content={"status": "ignored", "reason": "unknown_contact"})
+        received_at = datetime.now(timezone.utc).isoformat()
+        try:
+            result = adapter.event_result(detail, received_at=received_at)
+        except AmazonConnectError as error:
+            raise HTTPException(status_code=400, detail=_error_body("invalid_event", str(error))) from error
+        if result is None:
+            event_type = str(detail.get("eventType") or "").lower()
+            db.add_call_event(call["tenant_id"], call["id"], event_type, received_at, {"source": "amazon-connect-event"})
+            return JSONResponse(status_code=202, content={"status": "in_flight", "eventType": event_type})
+        outcome = request.app.state.engine.settle_provider_call(contact_id, result)
+        return JSONResponse(status_code=200, content={"status": outcome, "callStatus": result.status})
+
+    @app.post("/api/v1/telephony/amazon-connect/test")
+    def amazon_connect_test(principal: TenantPrincipal = Depends(_principal_from_request)) -> Dict[str, Any]:
+        if principal.role != "admin":
+            raise ApiError(403, "Testing the telephony connection requires the admin role", "forbidden")
+        if app.state.settings.telephony_provider != "amazon-connect":
+            raise ApiError(409, "Amazon Connect is not the active telephony provider", "provider_inactive")
+        report = app.state.telephony.test_connection()
+        app.state.db.audit(
+            principal.tenant_id,
+            principal.name,
+            "telephony.connection_tested",
+            "telephony_provider",
+            "amazon-connect",
+            {"ok": report["ok"]},
+        )
+        return report
 
     @app.post("/api/v1/telephony/twilio/twiml/{call_id}")
     async def twilio_twiml(call_id: str, request: Request) -> Response:

@@ -266,14 +266,16 @@ class CampaignEngine:
 
     # --------------------------------------------------------------- settle
     def settle_provider_call(self, provider_call_id: str, result: Any) -> Optional[str]:
-        """Terminal status callback for an async provider (Twilio).
+        """Terminal status callback for an async provider (Twilio, Amazon Connect).
 
         Reconstructs the engine context from the call row and applies the same
         state machine as a synchronous result. Duplicate callbacks are
         absorbed idempotently; calls that exist without an in-flight state
         are rejected honestly.
         """
-        call = self.db.get_call_by_provider_call_id(provider_call_id)
+        call = self.db.get_call_by_provider_call_id(
+            provider_call_id, getattr(result, "provider", None) or "twilio"
+        )
         if call is None:
             return "unknown_call"
         tenant_id = call["tenant_id"]
@@ -316,11 +318,17 @@ class CampaignEngine:
             self.db.complete_campaign_if_done(tenant_id, campaign["id"])
         self.db.audit(
             tenant_id,
-            "twilio-webhook",
+            f"{result.provider}-webhook",
             "call.settled",
             "call",
             call["id"],
-            {"callSid": provider_call_id, "status": result.status},
+            {
+                "provider": result.provider,
+                "providerCallId": provider_call_id,
+                # kept for existing audit consumers
+                "callSid": provider_call_id,
+                "status": result.status,
+            },
         )
         return "settled"
 

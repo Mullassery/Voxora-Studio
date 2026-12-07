@@ -143,7 +143,7 @@ def test_registry_builds_both_simulation_providers() -> None:
     )
     assert runtime_adapter.provider == "voice-runtime"
     ids = [entry["id"] for entry in telephony_provider_status(settings)]
-    assert ids == ["mock", "voice-runtime", "twilio"]
+    assert ids == ["mock", "voice-runtime", "twilio", "amazon-connect"]
     for entry in telephony_provider_status(settings):
         if entry["id"] in {"mock", "voice-runtime"}:
             assert entry["simulated"] is True and entry["implemented"] is True

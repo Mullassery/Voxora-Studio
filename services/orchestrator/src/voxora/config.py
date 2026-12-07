@@ -7,6 +7,17 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+# Carrier adapters that can place real calls; everything else is simulation.
+LIVE_TELEPHONY_PROVIDERS = frozenset({"twilio", "amazon-connect"})
+KNOWN_TELEPHONY_PROVIDERS = frozenset({"mock", "voice-runtime"}) | LIVE_TELEPHONY_PROVIDERS
+
+
+def is_live_telephony(settings: Any) -> bool:
+    """Duck-typed `Settings.live_telephony` for callers handed settings-like objects."""
+    return bool(getattr(settings, "allow_live_calls", False)) and (
+        getattr(settings, "telephony_provider", "mock") in LIVE_TELEPHONY_PROVIDERS
+    )
+
 
 def _bool(value: Optional[str], default: bool = False) -> bool:
     if value is None or value == "":
@@ -90,6 +101,20 @@ class Settings:
     twilio_from_number: Optional[str] = None
     twilio_twiml_url: Optional[str] = None
     twilio_status_callback_url: Optional[str] = None
+    amazon_connect_region: Optional[str] = None
+    amazon_connect_instance_id: Optional[str] = None
+    amazon_connect_contact_flow_id: Optional[str] = None
+    amazon_connect_source_phone_number: Optional[str] = None
+    amazon_connect_queue_id: Optional[str] = None
+    amazon_connect_campaign_id: Optional[str] = None
+    amazon_connect_answer_machine_detection: bool = False
+    amazon_connect_await_answer_machine_prompt: bool = False
+    amazon_connect_role_arn: Optional[str] = None
+    amazon_connect_external_id: Optional[str] = None
+    amazon_connect_event_secret: Optional[str] = None
+    aws_access_key_id: Optional[str] = None
+    aws_secret_access_key: Optional[str] = None
+    aws_session_token: Optional[str] = None
     max_campaign_recipients: int = 10000
     max_import_pages: int = 20
     heartbeat_interval_seconds: float = 8.0
@@ -179,6 +204,27 @@ class Settings:
             twilio_from_number=os.getenv("TWILIO_FROM_NUMBER") or None,
             twilio_twiml_url=os.getenv("TWILIO_TWIML_URL") or None,
             twilio_status_callback_url=os.getenv("TWILIO_STATUS_CALLBACK_URL") or None,
+            amazon_connect_region=os.getenv("AMAZON_CONNECT_REGION")
+            or os.getenv("AWS_REGION")
+            or None,
+            amazon_connect_instance_id=os.getenv("AMAZON_CONNECT_INSTANCE_ID") or None,
+            amazon_connect_contact_flow_id=os.getenv("AMAZON_CONNECT_CONTACT_FLOW_ID") or None,
+            amazon_connect_source_phone_number=os.getenv("AMAZON_CONNECT_SOURCE_PHONE_NUMBER")
+            or None,
+            amazon_connect_queue_id=os.getenv("AMAZON_CONNECT_QUEUE_ID") or None,
+            amazon_connect_campaign_id=os.getenv("AMAZON_CONNECT_CAMPAIGN_ID") or None,
+            amazon_connect_answer_machine_detection=_bool(
+                os.getenv("AMAZON_CONNECT_ANSWER_MACHINE_DETECTION"), False
+            ),
+            amazon_connect_await_answer_machine_prompt=_bool(
+                os.getenv("AMAZON_CONNECT_AWAIT_ANSWER_MACHINE_PROMPT"), False
+            ),
+            amazon_connect_role_arn=os.getenv("AMAZON_CONNECT_ROLE_ARN") or None,
+            amazon_connect_external_id=os.getenv("AMAZON_CONNECT_EXTERNAL_ID") or None,
+            amazon_connect_event_secret=os.getenv("AMAZON_CONNECT_EVENT_SECRET") or None,
+            aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID") or None,
+            aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY") or None,
+            aws_session_token=os.getenv("AWS_SESSION_TOKEN") or None,
             max_campaign_recipients=_int(os.getenv("VOXORA_MAX_CAMPAIGN_RECIPIENTS"), 10000),
             max_import_pages=_int(os.getenv("VOXORA_MAX_IMPORT_PAGES"), 20),
             heartbeat_interval_seconds=_float(os.getenv("VOXORA_HEARTBEAT_INTERVAL_SECONDS"), 8.0),
@@ -283,6 +329,35 @@ class Settings:
                 raise ValueError(
                     "VOXORA_TELEPHONY_PROVIDER=twilio requires: " + ", ".join(missing)
                 )
+        if self.telephony_provider == "amazon-connect":
+            missing = [
+                name
+                for name, value in {
+                    "AMAZON_CONNECT_REGION": self.amazon_connect_region,
+                    "AMAZON_CONNECT_INSTANCE_ID": self.amazon_connect_instance_id,
+                    "AMAZON_CONNECT_CONTACT_FLOW_ID": self.amazon_connect_contact_flow_id,
+                    "AMAZON_CONNECT_EVENT_SECRET": self.amazon_connect_event_secret,
+                }.items()
+                if not value
+            ]
+            if not (self.amazon_connect_source_phone_number or self.amazon_connect_queue_id):
+                missing.append("AMAZON_CONNECT_SOURCE_PHONE_NUMBER or AMAZON_CONNECT_QUEUE_ID")
+            if bool(self.aws_access_key_id) != bool(self.aws_secret_access_key):
+                missing.append("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY together")
+            if missing:
+                raise ValueError(
+                    "VOXORA_TELEPHONY_PROVIDER=amazon-connect requires: " + ", ".join(missing)
+                )
+            if self.amazon_connect_answer_machine_detection and not self.amazon_connect_campaign_id:
+                raise ValueError(
+                    "AMAZON_CONNECT_ANSWER_MACHINE_DETECTION requires AMAZON_CONNECT_CAMPAIGN_ID"
+                    " (Connect only applies AMD to TrafficType=CAMPAIGN contacts)"
+                )
+        if self.telephony_provider not in KNOWN_TELEPHONY_PROVIDERS:
+            raise ValueError(
+                f"Unknown VOXORA_TELEPHONY_PROVIDER '{self.telephony_provider}'"
+                f" (expected one of: {', '.join(sorted(KNOWN_TELEPHONY_PROVIDERS))})"
+            )
         simulation_providers = {"mock", "voice-runtime"}
         if self.allow_live_calls and self.telephony_provider in simulation_providers:
             raise ValueError(
@@ -314,6 +389,22 @@ class Settings:
             from .voice_providers import validate_routing_config
 
             validate_routing_config(self.voice_provider_adapters, self.voice_provider_chains)
+
+    @property
+    def live_telephony(self) -> bool:
+        """True when calls really dial: a carrier provider with live calls on."""
+        return is_live_telephony(self)
+
+    @property
+    def outbound_from_number(self) -> Optional[str]:
+        """Caller ID for live calls on the active provider (None = adapter default)."""
+        if not self.allow_live_calls:
+            return None
+        if self.telephony_provider == "twilio":
+            return self.twilio_from_number
+        if self.telephony_provider == "amazon-connect":
+            return self.amazon_connect_source_phone_number
+        return None
 
     def public_summary(self) -> Dict[str, object]:
         return {

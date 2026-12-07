@@ -16,7 +16,7 @@ Open-source AI voice telephony and outbound campaign platform: a FastAPI control
 
 Voxora Studio owns the campaign and call state: consent checks, suppression, calling windows, retries, audit events, and a deterministic mock telephony path. A Rust bridge models scripted turn-taking and intelligent turn detection behind a PyO3 seam; the console exposes campaigns, calls, voice diagnostics, and audio generation.
 
-The default demo has no code path to a real phone number. Twilio, OpenRouter, and OpenAI TTS are explicit opt-in seams with honest status reporting. Tests and the demo use mocks or fake transports; no paid API call or live service is required.
+The default demo has no code path to a real phone number. Twilio, Amazon Connect, OpenRouter, and OpenAI TTS are explicit opt-in seams with honest status reporting. Tests and the demo use mocks or fake transports; no paid API call or live service is required.
 
 ## Features / Highlights
 
@@ -26,6 +26,7 @@ The default demo has no code path to a real phone number. Twilio, OpenRouter, an
 - **Squid-CRM adapter** — contact sync, webhooks, field discovery, retries, and capability-driven consent/suppression enrichment; Squid's missing capabilities are declared false, not simulated.
 - **Audio Generation Studio** — mock-first generation, an asset library, non-destructive variants, long-form generation, CSV batches with a dedicated worker, and console views.
 - **Operator console** — React + Vite + TypeScript with a generated OpenAPI client and overview, campaign, contact, call, Voice, and Audio tabs.
+- **Pluggable telephony** — Twilio and Amazon Connect are equal adapters behind one provider-neutral contract; campaign, consent, and conversation logic never branch on the carrier. See [docs/amazon-connect.md](docs/amazon-connect.md).
 - **Honest provider status** — telephony, LLM, STT/TTS routing, and audio TTS status endpoints report what is implemented, configured, live, verified, and simulated.
 
 ## Who it's for / Use cases
@@ -199,7 +200,7 @@ docs/                     architecture · implementation-audit · roadmap · ris
 
 **Blocked / failed:**
 
-- Live Twilio calls require real credentials plus a compliance review; no live-server verification exists here.
+- Live Twilio and Amazon Connect calls require real credentials plus a compliance review; no live-server verification exists here.
 - Live Squid instance verification requires a running server and credentials.
 - Real STT/TTS/VAD verification requires observed field data for the quirks registry; the registry is intentionally empty.
 - Multi-worker audio batch deployments need a shared lease; the current worker uses a local SQLite/Postgres claim loop.
