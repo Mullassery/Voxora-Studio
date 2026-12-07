@@ -112,6 +112,11 @@ timeline and settle nothing. Events for contacts Voxora did not start return
 
 ## Not built yet (roadmap phases 4–7)
 
+Phase 4 design spike: [amazon-connect-media-bridge.md](amazon-connect-media-bridge.md)
+recommends Connect's agent-to-agent (A2A) bidirectional voice, with validation
+gates. Voice sessions (and so PyInterviewBot interviews) can already pick their
+carrier with `telephony_provider` on `POST /api/v1/voice-sessions`.
+
 | Phase | Work | Design notes |
 |---|---|---|
 | 4 | Real-time AI media bridge | Starting an outbound contact does **not** give Voxora the call audio. Connect's *Start media streaming* block sends customer audio to Kinesis Video Streams (one way). A Voxora consumer would feed KVS audio into the existing `MediaTransport` seam / Rust turn engine (STT, LLM, barge-in, latency metrics). Getting TTS audio back to the caller needs a separately confirmed mechanism, for example Lex bot hand-off or newer Connect streaming capabilities. This has to be checked against current AWS docs before building. |
@@ -122,4 +127,4 @@ timeline and settle nothing. Events for contacts Voxora did not start return
 Also still open: provider settings are per deployment (environment), not per
 tenant. Editing them from the console would need tenant-scoped storage
 encrypted with `SecretBox`, so the Telephony screen is read-only for now.
-Voice sessions (`/api/v1/voice-sessions`) always use the default provider.
+Voice sessions choose their provider with `telephony_provider` (default when omitted).

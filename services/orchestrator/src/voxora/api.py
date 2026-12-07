@@ -176,14 +176,14 @@ def _provider_adapter(app: FastAPI, provider: str) -> Any:
     return (getattr(app.state, "telephony_adapters", None) or {}).get(provider)
 
 
-def _telephony_capabilities(settings: Any) -> Dict[str, Any]:
+def _telephony_capabilities(settings: Any, provider: Optional[str] = None) -> Dict[str, Any]:
     """Capability honesty for the provider selected at start-up.
 
     Contracts advertise what the CURRENT provider + transport can do; the
     instruction contract returns provider-labeled reasons on 409 instead of
     silently dropping instructions.
     """
-    provider = settings.telephony_provider
+    provider = provider or settings.telephony_provider
     if provider == "mock":
         return {
             "provider": provider,
@@ -867,8 +867,21 @@ def create_app(
         )
         if existing is not None:
             return _voice_session_view(app, principal, existing)
+        # Per-session carrier (e.g. a PyInterviewBot interview over a
+        # customer's Amazon Connect); None = the deployment default.
+        provider = payload.telephony_provider or app.state.settings.telephony_provider
+        session_adapter = _provider_adapter(app, provider)
+        if session_adapter is None:
+            raise ApiError(
+                422,
+                f"Telephony provider '{provider}' is not enabled in this deployment",
+                "provider_unavailable",
+            )
+        from .config import LIVE_TELEPHONY_PROVIDERS
+
+        session_live = bool(app.state.settings.allow_live_calls) and provider in LIVE_TELEPHONY_PROVIDERS
         live_agent = None
-        if app.state.settings.telephony_provider == "voice-runtime":
+        if provider == "voice-runtime":
             # Build the agent BEFORE any session/call rows exist: an
             # unconfigured LLM must 501 without leaving zombie intake state
             # (idempotent intake would otherwise return the stuck row).
@@ -916,8 +929,8 @@ def create_app(
                 "status": "created",
                 "webhook_url": payload.webhook_url,
                 "session_metadata": session_metadata,
-                "provider": app.state.settings.telephony_provider,
-                "simulated": not app.state.settings.live_telephony,
+                "provider": provider,
+                "simulated": not session_live,
                 "voice_boost": (
                     payload.voice_boost.model_dump(exclude_unset=True)
                     if payload.voice_boost is not None
@@ -934,6 +947,7 @@ def create_app(
             contact["id"],
             app.state.settings,
             payload.agent.agent_id,
+            provider=provider,
         )
         session = app.state.db.update_voice_session(tenant_id, session["id"], call_id=call["id"], status="queued")
         app.state.db.record_voice_session_event(
@@ -942,7 +956,7 @@ def create_app(
         from .voice_sessions import dispatch_pending_webhooks
 
         dispatch_pending_webhooks(app.state.db, app.state.settings, tenant_id, session["id"])
-        if app.state.settings.telephony_provider == "voice-runtime":
+        if provider == "voice-runtime":
             # M7 live loop: the media backend owns the call; the session
             # opens with the agent's spoken line and STAYS in flight —
             # turns advance via POST /voice-sessions/{id}/turns.
@@ -975,14 +989,18 @@ def create_app(
             call_id=call["id"],
             campaign_id=session["id"],
             to_number=payload.contact.phone,
-            from_number=app.state.settings.outbound_from_number,
+            # The configured caller ID belongs to the default carrier; other
+            # carriers fall back to their own configured number.
+            from_number=app.state.settings.outbound_from_number
+            if provider == app.state.settings.telephony_provider
+            else None,
             idempotency_key=call["idempotency_key"],
             attempt=1,
             dry_run=bool(call["simulated"]),
             agent={"system_prompt": agent_row.get("system_prompt", "")},
             metadata={"voice_session_id": session["id"], "external_session_id": payload.external_session_id},
         )
-        result = app.state.telephony.start_call(request)
+        result = session_adapter.start_call(request)
         app.state.db.apply_voice_session_result(principal.tenant_id, call["id"], result)
         session = app.state.db.update_voice_session(
             tenant_id,
@@ -1119,7 +1137,7 @@ def create_app(
                 "priority": payload.priority,
             },
         )
-        capabilities = _telephony_capabilities(app.state.settings)
+        capabilities = _telephony_capabilities(app.state.settings, session.get("provider"))
         if not capabilities.get("mid_call_instructions"):
             raise ApiError(
                 409,
@@ -1166,15 +1184,18 @@ def create_app(
         session = app.state.db.get_voice_session(tenant_id, session_id)
         if not session:
             raise ApiError(404, "Voice session not found", "unknown_session")
-        if app.state.settings.telephony_provider != "voice-runtime":
+        session_provider = session.get("provider") or app.state.settings.telephony_provider
+        if session_provider != "voice-runtime":
             raise ApiError(
                 409,
                 (
-                    f"Provider '{app.state.settings.telephony_provider}' does not drive the live "
+                    f"Provider '{session_provider}' does not drive the live "
                     "turn loop; only the media backend (voice-runtime) does."
                 ),
                 "turn_loop_unsupported",
-                details={"provider_capabilities": _telephony_capabilities(app.state.settings)},
+                details={
+                    "provider_capabilities": _telephony_capabilities(app.state.settings, session_provider)
+                },
             )
         if session["status"] in {"completed", "busy", "no_answer", "failed", "terminated"}:
             raise ApiError(409, "The live session is no longer active", "session_not_active")

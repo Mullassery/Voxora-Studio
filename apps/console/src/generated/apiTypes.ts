@@ -36,4 +36,4 @@ export type VoiceBoostControlOverrides = { "noise_suppression"?: boolean; "ns_st
 export type VoiceBoostSettingsUpdate = { "enabled"?: boolean; "profile"?: "natural" | "clear" | "studio"; "overrides"?: VoiceBoostControlOverrides; };
 export type VoiceSessionAgent = { "agent_id": string; "model_profile"?: string; "bridge_mode"?: boolean; };
 export type VoiceSessionContact = { "external_contact_id": string; "phone": string; "name"?: string; };
-export type VoiceSessionCreate = { "external_application": string; "external_session_id": string; "contact": VoiceSessionContact; "agent": VoiceSessionAgent; "session_metadata"?: Record<string, unknown>; "webhook_url"?: string; "voice_boost"?: VoiceBoostSettingsUpdate; };
+export type VoiceSessionCreate = { "external_application": string; "external_session_id": string; "contact": VoiceSessionContact; "agent": VoiceSessionAgent; "session_metadata"?: Record<string, unknown>; "webhook_url"?: string; "voice_boost"?: VoiceBoostSettingsUpdate; "telephony_provider"?: string; };

@@ -281,6 +281,12 @@ class VoiceSessionCreate(BaseModel):
     session_metadata: Dict[str, Any] = Field(default_factory=dict)
     webhook_url: Optional[str] = Field(default=None, max_length=2000)
     voice_boost: Optional[VoiceBoostSettingsUpdate] = None
+    # None = the deployment's default provider. Lets a caller such as
+    # PyInterviewBot run a session over a specific carrier (e.g. a customer's
+    # Amazon Connect) without Voxora-side redeploys.
+    telephony_provider: Optional[str] = Field(
+        default=None, pattern=r"^(mock|voice-runtime|twilio|amazon-connect)$"
+    )
 
 
 class SttDeltas(BaseModel):

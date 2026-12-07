@@ -2102,13 +2102,20 @@ class Database:
         contact_id: str,
         settings: Any,
         agent_id: str,
+        provider: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Session-sourced call row (campaign column carries the session id)."""
+        """Session-sourced call row (campaign column carries the session id).
+
+        `provider` is the session's carrier; None = the deployment default.
+        """
         call_id = new_id("call")
         idempotency_key = f"vxs:{session_id}:1"
-        from .config import is_live_telephony
+        from .config import LIVE_TELEPHONY_PROVIDERS
 
-        simulated = not is_live_telephony(settings)
+        provider = provider or getattr(settings, "telephony_provider", "mock")
+        simulated = not (
+            bool(getattr(settings, "allow_live_calls", False)) and provider in LIVE_TELEPHONY_PROVIDERS
+        )
         now = iso()
         with self._write() as connection:
             connection.execute(
@@ -2122,7 +2129,7 @@ class Database:
                     session_id,
                     contact_id,
                     contact_id,
-                    settings.telephony_provider,
+                    provider,
                     int(bool(simulated)),
                     idempotency_key,
                     now,

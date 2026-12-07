@@ -317,6 +317,9 @@ class CampaignEngine:
             from .voice_sessions import settle_voice_session
 
             if isinstance(result, _TR):
+                # Close the call row too (status, duration, disposition) —
+                # otherwise async-provider session calls stay "dialing".
+                self.db.apply_voice_session_result(tenant_id, call["id"], result)
                 status = settle_voice_session(
                     self.db,
                     call,

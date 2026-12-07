@@ -12,27 +12,27 @@
     "semantic_hash": ""
   },
   "apps/console/src/App.tsx": {
-    "mtime": 1795122332.46582,
-    "seen": 1795122546.599348,
-    "ast_hash": "d4e5146016438d92606a832167c52df3",
+    "mtime": 1796615282.269406,
+    "seen": 1796615479.393261,
+    "ast_hash": "d874ded925b119c1b43f54daea7d6a24",
     "semantic_hash": ""
   },
   "apps/console/src/api.ts": {
-    "mtime": 1795122344.6592565,
-    "seen": 1795122546.59935,
-    "ast_hash": "c802c493b185a27597e6a9c774cb346d",
+    "mtime": 1796615239.7678294,
+    "seen": 1796615479.393266,
+    "ast_hash": "da542af02fc5960509aa56af8c05faa0",
     "semantic_hash": ""
   },
   "apps/console/src/generated/apiTypes.ts": {
-    "mtime": 1795122113.8742876,
-    "seen": 1795122546.599351,
-    "ast_hash": "90dde178a7ed8df228560a935fc5fd15",
+    "mtime": 1796615229.2972467,
+    "seen": 1796615479.393267,
+    "ast_hash": "577ba0718e0f7d8a67e9438866514469",
     "semantic_hash": ""
   },
   "apps/console/src/generated/paths.ts": {
-    "mtime": 1795122113.8748448,
-    "seen": 1795122546.599351,
-    "ast_hash": "4684600008cef5ac15dc68ba0e37b26c",
+    "mtime": 1796615229.297703,
+    "seen": 1796615479.3932679,
+    "ast_hash": "0d52a94351ffb7e3c47f92af03109107",
     "semantic_hash": ""
   },
   "apps/console/src/main.tsx": {
@@ -210,21 +210,21 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/api.py": {
-    "mtime": 1796614570.7787313,
-    "seen": 1796614785.075504,
-    "ast_hash": "8cf938083a9736bf353d92855c146db9",
+    "mtime": 1796615070.8085253,
+    "seen": 1796615479.3932989,
+    "ast_hash": "c9b2b71a16235f9ce31dd08600b0ab16",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/campaign.py": {
-    "mtime": 1796614544.7341785,
-    "seen": 1796614785.075506,
-    "ast_hash": "38c8031fd83d87b9c9d08f47a1ae3876",
+    "mtime": 1796615039.0181923,
+    "seen": 1796615479.393302,
+    "ast_hash": "db8b6e50106595fcce7434635620c00e",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/config.py": {
-    "mtime": 1796614720.7876747,
-    "seen": 1796614785.075506,
-    "ast_hash": "a9dbab8d781995087c24990cbd9f1199",
+    "mtime": 1796615001.4272194,
+    "seen": 1796615479.3933032,
+    "ast_hash": "254b5f0a77519af7ff179b2cc5e79ad1",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/crm/__init__.py": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/db.py": {
-    "mtime": 1796614720.7879527,
-    "seen": 1796614785.075509,
-    "ast_hash": "ab9436239c2ee683fc7fe01c8776ac7b",
+    "mtime": 1796615039.018785,
+    "seen": 1796615479.393311,
+    "ast_hash": "86e1f0760e386b52f2de545bbeee94c1",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/eligibility.py": {
@@ -282,9 +282,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/models.py": {
-    "mtime": 1795334419.8497632,
-    "seen": 1795334570.702603,
-    "ast_hash": "aa09acefc8c1c376c3d232e47eff5399",
+    "mtime": 1796615067.5683236,
+    "seen": 1796615479.3933141,
+    "ast_hash": "77d1d974fd30e83ccfdfcd9a9ce68c79",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/observability.py": {
@@ -294,9 +294,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/pg.py": {
-    "mtime": 1794540837.475257,
-    "seen": 1795122546.599375,
-    "ast_hash": "bfaa7da4f57c96d7f8dd8f31b10fa916",
+    "mtime": 1796615039.0190418,
+    "seen": 1796615479.393316,
+    "ast_hash": "547576e2876ec7cb23aa1e7b2c0d8eb1",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/security.py": {
@@ -318,9 +318,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/telephony/__init__.py": {
-    "mtime": 1793405711.6216109,
-    "seen": 1794442394.2665348,
-    "ast_hash": "2add109c776170f05dced179bb2c38a2",
+    "mtime": 1796615019.506042,
+    "seen": 1796615479.3933198,
+    "ast_hash": "908a1404c8b7b361a067ded15554141b",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/telephony/base.py": {
@@ -336,9 +336,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/telephony/registry.py": {
-    "mtime": 1796614544.7322054,
-    "seen": 1796614785.0755148,
-    "ast_hash": "919d46648db88961d8971f3b7e0c01c2",
+    "mtime": 1796615019.5057123,
+    "seen": 1796615479.393323,
+    "ast_hash": "92050e6b435203888901c4f8f47a2f7b",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/telephony/scripted.py": {
@@ -348,9 +348,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/telephony/twilio.py": {
-    "mtime": 1793543347.4114997,
-    "seen": 1794442394.266537,
-    "ast_hash": "964e2218c0548602fc5420904bcf26da",
+    "mtime": 1796615077.6396382,
+    "seen": 1796615479.393326,
+    "ast_hash": "c8cc383288ce419f5c1933eeddc67fba",
     "semantic_hash": ""
   },
   "services/orchestrator/src/voxora/telephony/voice_runtime.py": {
@@ -858,9 +858,9 @@
     "semantic_hash": ""
   },
   "services/orchestrator/tests/test_amazon_connect_adapter.py": {
-    "mtime": 1796614637.1187603,
-    "seen": 1796614785.0755231,
-    "ast_hash": "18cfed86874fda79222f6951b6fbf4bc",
+    "mtime": 1796615150.4719322,
+    "seen": 1796615479.3933399,
+    "ast_hash": "a4c150819e5292716f75a31d5cd497b6",
     "semantic_hash": ""
   },
   "services/orchestrator/tests/test_amazon_connect_events.py": {
@@ -870,9 +870,21 @@
     "semantic_hash": ""
   },
   "docs/amazon-connect.md": {
-    "mtime": 1796614684.2672255,
-    "seen": 1796614785.075542,
-    "ast_hash": "2aadee5680750858b40f5607e371a834",
+    "mtime": 1796615406.062259,
+    "seen": 1796615479.393383,
+    "ast_hash": "1ac97d9e4a9548b1ac19df8d5cfa28a4",
+    "semantic_hash": ""
+  },
+  "apps/console/src/Telephony.tsx": {
+    "mtime": 1796615270.0621786,
+    "seen": 1796615479.393265,
+    "ast_hash": "c4e6358f3f0dfe5a743fcbdd254f240b",
+    "semantic_hash": ""
+  },
+  "services/orchestrator/tests/test_multi_provider.py": {
+    "mtime": 1796615475.1705508,
+    "seen": 1796615479.393357,
+    "ast_hash": "75aff060a4eaef2f0de93a6e1b086096",
     "semantic_hash": ""
   }
 }
