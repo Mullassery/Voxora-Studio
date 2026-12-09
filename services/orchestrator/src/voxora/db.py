@@ -526,6 +526,33 @@ CREATE TABLE IF NOT EXISTS dsr_task_log (
     at TEXT NOT NULL
 );
 
+-- Jobs run by voxora.ops (backup, restore, config, privacy-check, schedule).
+-- Counts and outcome codes only.
+CREATE TABLE IF NOT EXISTS ops_runs (
+    id TEXT PRIMARY KEY,
+    job TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    detail TEXT,
+    at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ops_runs_job ON ops_runs(job, at);
+
+-- Call recordings held by the telephony provider, queued for deletion after
+-- an erasure or a retention run. The recording sid is the provider's id.
+CREATE TABLE IF NOT EXISTS recording_deletions (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    recording_sid TEXT NOT NULL,
+    request_id TEXT,
+    status TEXT NOT NULL DEFAULT 'queued',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(provider, recording_sid)
+);
+
 -- Retention plans applied (voxora.retention). Counts only.
 CREATE TABLE IF NOT EXISTS retention_runs (
     id TEXT PRIMARY KEY,

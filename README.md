@@ -160,11 +160,17 @@ codes, never a phone, email or name.
 
 **Not covered:**
 
-- **Recordings held by the telephony provider.** Voxora stores only the
-  reference. When an erased person has recordings, erasure removes the
-  references and answers `pending` with `provider_recordings` (provider and
-  recording id). Delete them at the provider, then record the result in PyDSR.
-- **Database backups and logs outside Voxora's tables.** Erasure does not reach them.
+- **Recordings held by the telephony provider.** Erasure removes Voxora's
+  reference and queues the provider recording for deletion; the answer is
+  `pending` with `provider_recordings`. `python -m voxora.ops recordings`
+  (or the scheduler's `recordings` job) deletes them at Twilio, retries
+  failures, and logs the request `done` once all of its recordings are gone.
+  Twilio deletes only while live calls are enabled. Amazon Connect keeps
+  recordings in the customer's own S3 bucket, which Voxora cannot reach:
+  delete them there, then run `recordings --mark-deleted amazon_connect <key>`.
+- **Backups.** Erasure cannot edit an existing backup. Restoring one re-applies
+  every erasure recorded since (see [Operations](#operations-backups-config-checks-and-the-scheduler)).
+- **Logs outside Voxora's tables.** Erasure does not reach them.
 
 ### Retention
 
@@ -190,9 +196,46 @@ pyprivacycore retention-plan privacy/retention-targets.yaml --retention /etc/vox
 - **Gaps.** A `REVIEW` item (no matching rule) changes nothing.
 - **Evidence.** Each applied item is logged in `retention_runs` with target, action, rule, cutoff and row count.
 - **Provider recordings.** Sessions that referenced a recording list it in the
-  report (`provider_recordings`), for deletion at the provider.
+  report (`provider_recordings`) and queue it for deletion at the provider.
 
-Run it from cron or a scheduled job. Voxora does not schedule it itself.
+Run it from cron or from the scheduler below.
+
+### Operations: backups, config, checks and the scheduler
+
+`python -m voxora.ops` runs the operational jobs. Every report holds counts
+and outcome codes only, and each run is logged in `ops_runs`.
+
+| Command | What it does |
+|---|---|
+| `backup --dir /backups [--keep-days 14]` | Writes one backup (SQLite online backup, or `pg_dump` for Postgres), mode `0600`, and deletes backups older than `--keep-days` (the newest always stays). Encrypted with AES-256-GCM using `VOXORA_BACKUP_KEY` (32 bytes, base64); `--unencrypted` writes a plain file |
+| `restore FILE --yes` | Replaces the database with the backup, then re-applies every erasure recorded in the live database before it was replaced, so people erased after the backup was taken stay erased |
+| `config-export [--tenant T] [--out F]` | Writes tenants, agents, model profiles, voice-boost settings, CRM connections and field mappings, and campaign definitions as YAML (`voxora-config.v1`). No contacts, calls or credentials |
+| `config-import F [--dry-run]` | Upserts that YAML by id. Existing CRM connections keep their stored key; a new one needs `api_key_env` naming an environment variable. Campaign run state is not touched; new campaigns start as `draft` |
+| `privacy-check [--backup-dir D] [--plan P]` | Runs the GDPR data checks below and exits `1` if any fails |
+| `recordings [--mark-deleted PROVIDER SID]` | Deletes provider recordings queued by erasure or retention |
+| `schedule FILE [--once \| --run NAME]` | Runs jobs from a `voxora-schedule.v1` YAML file: forever, once for what is due (for cron), or one job now |
+
+**Privacy check.** Each check reports `pass`, `warn`, `fail` or `skip` with a
+count, never a person. It measures this deployment's data; it does not make
+or certify anything compliant.
+
+| Check | Fails or warns when |
+|---|---|
+| `erased_people_absent` | A contact matches an erasure fingerprint (fail) |
+| `dsr_within_deadline` | A request has been `pending` for more than 30 days (fail) |
+| `retention_applied` | Rows are past their retention cutoff (warn; needs `--plan`) |
+| `backup_recent`, `backup_encrypted`, `backup_retention` | No backup in 36 hours, any unencrypted backup (fail), or backups older than the keep period (warn) |
+| `provider_recordings_deleted` | Provider recordings still queued after 7 days (warn) |
+| `secret_key_set` | `VOXORA_SECRET_KEY` is the default or under 32 characters (fail) |
+
+**Scheduler.** [`deploy/voxora-schedule.example.yaml`](deploy/voxora-schedule.example.yaml)
+runs a nightly backup, the retention plan, recording deletion, an hourly
+config snapshot, a daily privacy check and the stack's breach-deadline check.
+Jobs are `backup`, `retention`, `config-export`, `privacy-check`,
+`recordings` and `command` (another tool; its exit code is the outcome).
+`every` takes `s`, `m`, `h` or `d`; `at: "HH:MM"` (UTC) pins daily jobs. A
+failing job is logged and does not stop the others. `docker compose` runs it
+as the `scheduler` service.
 - `/api/v1/voice/turn/*` — voice-turn engine diagnostics.
 - `/api/v1/audio/*` — generation, assets, variants, long-form generation, and CSV batches.
 - `/api/v1/system/info` — non-secret provider and runtime status.

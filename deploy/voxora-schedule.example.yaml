@@ -1,0 +1,46 @@
+# python -m voxora.ops schedule deploy/voxora-schedule.example.yaml
+# Times are UTC. Each run is logged in ops_runs (counts and outcomes only).
+schema: voxora-schedule.v1
+jobs:
+  - name: nightly-backup
+    run: backup
+    every: 1d
+    at: "02:00"
+    with: {dir: /backups, keep_days: 14}
+
+  # The retention periods are the deployment's decision: write them in
+  # /etc/voxora/retention.yaml (PyPrivacyCore retention policy format).
+  - name: retention
+    run: retention
+    every: 1d
+    at: "03:00"
+    with:
+      targets: /etc/voxora/privacy/retention-targets.yaml
+      policy: /etc/voxora/retention.yaml
+
+  - name: provider-recordings
+    run: recordings
+    every: 1h
+
+  - name: config-snapshot
+    run: config-export
+    every: 1h
+    with: {out: /backups/voxora-config.yaml}
+
+  - name: privacy-check
+    run: privacy-check
+    every: 1d
+    at: "06:00"
+    with:
+      backup_dir: /backups
+      backup_keep_days: 14
+      targets: /etc/voxora/privacy/retention-targets.yaml
+      policy: /etc/voxora/retention.yaml
+
+  # The stack's breach register (PyPrivacyCore): fails when a notification
+  # to the supervisory authority is past its 72-hour deadline.
+  - name: breach-deadlines
+    run: command
+    every: 1h
+    with:
+      argv: [pyprivacycore, breach, check, /etc/voxora/breaches.yaml]

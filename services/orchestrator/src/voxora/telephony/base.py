@@ -62,6 +62,15 @@ class TelephonyAdapter(ABC):
     def cancel_call(self, provider_call_id: str) -> bool:
         """Attempt to cancel an in-flight call."""
 
+    def delete_recording(self, recording_sid: str) -> str:
+        """Delete a call recording held by the provider.
+
+        Returns ``deleted`` (gone, including already gone), ``dry_run`` (live
+        calls are off, nothing sent) or ``unsupported`` (Voxora cannot reach
+        where the provider keeps it). Raises on a failure worth retrying.
+        """
+        return "unsupported"
+
     @abstractmethod
     def status(self) -> Dict[str, Any]:
         """Return provider health/readiness without leaking credentials."""

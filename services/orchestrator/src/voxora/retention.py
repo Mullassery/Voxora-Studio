@@ -74,11 +74,14 @@ def _voice_sessions(connection: Any, cutoff: str, action: str, report: Dict[str,
     if not ids:
         return 0
     s = _marks(ids)
+    from .recordings import enqueue
+
     for row in connection.execute(
-        f"SELECT provider, recording_sid FROM voice_sessions WHERE id IN ({s}) AND recording_sid IS NOT NULL",
+        f"SELECT tenant_id, provider, recording_sid FROM voice_sessions WHERE id IN ({s}) AND recording_sid IS NOT NULL",
         tuple(ids),
     ).fetchall():
         report["provider_recordings"].append({"provider": row["provider"], "recording_sid": row["recording_sid"]})
+        enqueue(connection, row["tenant_id"], [dict(row)], "retention")
     for table in ("voice_session_events", "voice_session_instructions", "voice_session_checkpoints"):
         connection.execute(f"DELETE FROM {table} WHERE session_id IN ({s})", tuple(ids))
     if action == "DELETE":

@@ -42,6 +42,27 @@ services:
     ports:
       - "8000:8000"
 
+  # Nightly backups, retention, recording deletion and privacy checks.
+  # Set VOXORA_BACKUP_KEY (32 bytes, base64: `openssl rand -base64 32`).
+  scheduler:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    build:
+      context: .
+      dockerfile: services/orchestrator/Dockerfile
+    environment:
+      VOXORA_STORAGE: postgres
+      VOXORA_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/voxora
+      VOXORA_BACKUP_KEY: ${VOXORA_BACKUP_KEY:?set a backup key; see the comment above}
+      VOXORA_ALLOW_LIVE_CALLS: "false"
+      VOXORA_TELEPHONY_PROVIDER: mock
+    command: ["python", "-m", "voxora.ops", "schedule", "/etc/voxora/schedule.yaml"]
+    volumes:
+      - ./deploy/voxora-schedule.example.yaml:/etc/voxora/schedule.yaml:ro
+      - ./privacy:/etc/voxora/privacy:ro
+      - backups:/backups
+
   console:
     build:
       context: .
@@ -52,5 +73,6 @@ services:
       - "8080:80"
 
 volumes:
+  backups:
   orchestrator-data:
   pg-data:

@@ -200,6 +200,9 @@ def erase(db: Database, tenant_id: str, task: Dict[str, Any], contacts: Sequence
                 (tenant_id, *sessions),
             ).fetchall():
                 recordings.append({"provider": row["provider"], "recording_sid": row["recording_sid"] or ""})
+            from .recordings import enqueue
+
+            enqueue(connection, tenant_id, recordings, request_id or None)
             for table in (
                 "voice_session_events",
                 "voice_session_instructions",

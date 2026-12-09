@@ -40,4 +40,4 @@ processing_activities:
     profiling: {enabled: false}
     security:
       access_control: API tokens with roles
-      encryption_at_rest: "TODO(controller): database and disk encryption are deployment settings"
+      encryption_at_rest: "TODO(controller): database and disk encryption are deployment settings (backups written by voxora.ops are AES-256-GCM encrypted)"

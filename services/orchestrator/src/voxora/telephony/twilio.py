@@ -171,6 +171,20 @@ class TwilioTelephonyAdapter(TelephonyAdapter):
         self.cancelled.add(provider_call_id)
         return True
 
+    # ------------------------------------------------------------ recordings
+    def delete_recording(self, recording_sid: str) -> str:
+        if not recording_sid.startswith("RE") or not recording_sid.isalnum():
+            raise ValueError("not a Twilio recording sid")
+        if not self.live_enabled:
+            return "dry_run"
+        try:
+            self._request("DELETE", f"Recordings/{recording_sid}.json")
+        except TwilioError as error:
+            if error.status == 404:
+                return "deleted"
+            raise
+        return "deleted"
+
     # ---------------------------------------------------------------- status
     def status(self) -> Dict[str, Any]:
         return {
@@ -262,9 +276,8 @@ class TwilioTelephonyAdapter(TelephonyAdapter):
         last_error: Optional[TwilioError] = None
         for attempt in range(attempts):
             try:
-                response = self.transport.request(
-                    "GET" if form is None else "POST", url, headers, body, self.timeout
-                )
+                verb = method if method in ("GET", "POST", "DELETE") else ("GET" if form is None else "POST")
+                response = self.transport.request(verb, url, headers, body, self.timeout)
             except ConnectionError as connection_error:
                 last_error = TwilioError(str(connection_error), retryable=True)
                 if attempt + 1 < attempts:

@@ -47,6 +47,8 @@ _PG_TABLES = [
     "erased_subjects",
     "dsr_task_log",
     "retention_runs",
+    "ops_runs",
+    "recording_deletions",
 ]
 
 
