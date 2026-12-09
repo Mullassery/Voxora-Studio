@@ -165,6 +165,34 @@ codes, never a phone, email or name.
   references and answers `pending` with `provider_recordings` (provider and
   recording id). Delete them at the provider, then record the result in PyDSR.
 - **Database backups and logs outside Voxora's tables.** Erasure does not reach them.
+
+### Retention
+
+How long call data is kept is the deployment's decision; Voxora applies it.
+[`privacy/retention-targets.yaml`](privacy/retention-targets.yaml) lists what
+Voxora can clean up, and [PyPrivacyCore](https://github.com/Mullassery/PyPrivacyCore)
+turns the deployment's retention policy into a plan with a cutoff per target:
+
+```bash
+pyprivacycore retention-plan privacy/retention-targets.yaml --retention /etc/voxora/retention.yaml \
+  | python -m voxora.retention            # add --dry-run to count without changing anything
+```
+
+| Target | `DELETE` | `ANONYMIZE` |
+|---|---|---|
+| `calls` (created) | Call, its events and latency samples | Keeps outcome, timing and latency; drops the contact link, provider call id, error text and call events |
+| `voice_sessions` (created) | Session with events, instructions, deliveries and checkpoints | Keeps the session row; clears transcript, metadata, contact link, webhook URL and recording reference |
+| `webhook_events` (received) | Inbound CRM payloads | — |
+| `audit_logs` (created) | Audit entries | — |
+
+- **Which rows.** Rows at or before the plan's cutoff, across all tenants.
+  Times are compared as times, not text, so Postgres collations cannot shift them.
+- **Gaps.** A `REVIEW` item (no matching rule) changes nothing.
+- **Evidence.** Each applied item is logged in `retention_runs` with target, action, rule, cutoff and row count.
+- **Provider recordings.** Sessions that referenced a recording list it in the
+  report (`provider_recordings`), for deletion at the provider.
+
+Run it from cron or a scheduled job. Voxora does not schedule it itself.
 - `/api/v1/voice/turn/*` — voice-turn engine diagnostics.
 - `/api/v1/audio/*` — generation, assets, variants, long-form generation, and CSV batches.
 - `/api/v1/system/info` — non-secret provider and runtime status.

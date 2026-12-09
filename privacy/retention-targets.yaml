@@ -1,0 +1,41 @@
+# What Voxora can clean up under the deployment's retention policy
+# (PyPrivacyCore retention-targets.v1). Periods are not set here: the
+# deployment's retention file decides them, and
+#   pyprivacycore retention-plan privacy/retention-targets.yaml --retention <file> \
+#     | python -m voxora.retention
+# applies them. services/orchestrator/src/voxora/retention.py implements
+# each target; its tests check this file against it.
+schema: retention-targets.v1
+repository: Voxora-Studio
+activity: voxora_outbound_calls
+policy: voxora_calls
+targets:
+  - id: calls
+    description: >-
+      Call records with their events and latency samples. ANONYMIZE keeps
+      outcome, timing and latency, drops the contact link and call events.
+    data_category: communications
+    purpose: marketing_calls
+    clock: calls.created_at
+    actions: [DELETE, ANONYMIZE]
+  - id: voice_sessions
+    description: >-
+      Voice sessions with transcripts, events, instructions and checkpoints.
+      Provider-held recordings are listed in the run report for deletion at
+      the provider.
+    data_category: voice
+    purpose: marketing_calls
+    clock: voice_sessions.created_at
+    actions: [DELETE, ANONYMIZE]
+  - id: webhook_events
+    description: Inbound CRM webhook payloads.
+    data_category: contact
+    purpose: marketing_calls
+    clock: webhook_events.received_at
+    actions: [DELETE]
+  - id: audit_logs
+    description: Operator audit log entries.
+    data_category: online_identifier
+    purpose: security
+    clock: audit_logs.created_at
+    actions: [DELETE]

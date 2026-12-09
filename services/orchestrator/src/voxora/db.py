@@ -525,6 +525,17 @@ CREATE TABLE IF NOT EXISTS dsr_task_log (
     contacts INTEGER NOT NULL DEFAULT 0,
     at TEXT NOT NULL
 );
+
+-- Retention plans applied (voxora.retention). Counts only.
+CREATE TABLE IF NOT EXISTS retention_runs (
+    id TEXT PRIMARY KEY,
+    target TEXT NOT NULL,
+    action TEXT NOT NULL,
+    rule_id TEXT,
+    cutoff TEXT NOT NULL,
+    rows_affected INTEGER NOT NULL,
+    at TEXT NOT NULL
+);
 """
 
 

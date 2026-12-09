@@ -46,6 +46,7 @@ _PG_TABLES = [
     "consent_records",
     "erased_subjects",
     "dsr_task_log",
+    "retention_runs",
 ]
 
 
