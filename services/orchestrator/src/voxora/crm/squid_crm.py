@@ -1,13 +1,13 @@
-"""Verified Squid CRM adapter.
+"""Verified Squid-CRM adapter.
 
 Contracts were read from Mullassery/Squid-CRM at commit 015a2e8:
 - REST envelopes: docs/api.md
-- Person schema: crates/squid-core/src/lib.rs
+- Person schema: crates/squid-crm-core/src/lib.rs
 - API-key bearer auth + workspace-scoped Idempotency-Key: docs/api.md
-- Webhook envelope v1 + HMAC signature: crates/squid-api/src/rest.rs
+- Webhook envelope v1 + HMAC signature: crates/squid-crm-api/src/rest.rs
 
-Squid has no consent or suppression object; those capabilities are declared
-false rather than simulated. Call activity is written as a Squid note linked
+Squid-CRM has no consent or suppression object; those capabilities are declared
+false rather than simulated. Call activity is written as a Squid-CRM note linked
 to the person through a note target (``/rest/notes`` + ``/rest/noteTargets``).
 """
 
@@ -51,7 +51,7 @@ _RETRYABLE = {408, 425, 429, 500, 502, 503, 504}
 
 
 class SquidCrmAdapter(CrmAdapter):
-    provider = "squid"
+    provider = "squid-crm"
 
     def __init__(
         self,
@@ -75,7 +75,7 @@ class SquidCrmAdapter(CrmAdapter):
             external = mapping.get("external_field")
             if canonical in {"first_name", "last_name", "email", "phone"} and external:
                 if external not in SUPPORTED_PATHS:
-                    raise CrmError(f"Unsupported Squid field path: {external}")
+                    raise CrmError(f"Unsupported Squid-CRM field path: {external}")
                 self.mappings[canonical] = external
 
     @classmethod
@@ -113,12 +113,12 @@ class SquidCrmAdapter(CrmAdapter):
                 return ConnectionTest(False, "Squid people endpoint was not found", {"status": 404})
             return ConnectionTest(False, str(error), {"status": error.status})
         except ConnectionError as error:
-            return ConnectionTest(False, f"Could not reach Squid: {error}", {})
+            return ConnectionTest(False, f"Could not reach Squid-CRM: {error}", {})
         body = response.json() if response.body else {}
         count = len(((body or {}).get("data") or {}).get("people") or [])
         return ConnectionTest(
             True,
-            "Connected to Squid and read the people endpoint",
+            "Connected to Squid-CRM and read the people endpoint",
             {
                 "status": response.status,
                 "sampleSize": count,
@@ -138,9 +138,9 @@ class SquidCrmAdapter(CrmAdapter):
                 True,
                 "Calling code is read from phones.primaryPhoneCallingCode",
             ),
-            FieldInfo("timezone", "", False, False, "Not present on Squid person"),
-            FieldInfo("locale", "", False, False, "Not present on Squid person"),
-            FieldInfo("consent_state", "", False, False, "Not present on Squid person; set locally"),
+            FieldInfo("timezone", "", False, False, "Not present on Squid-CRM person"),
+            FieldInfo("locale", "", False, False, "Not present on Squid-CRM person"),
+            FieldInfo("consent_state", "", False, False, "Not present on Squid-CRM person; set locally"),
             FieldInfo("suppression", "", False, False, "Use the Voxora suppression list"),
             FieldInfo("call_activity", "note", True, False, "Written as a note on the person"),
         ]
@@ -194,7 +194,7 @@ class SquidCrmAdapter(CrmAdapter):
         return self._map_person(person)
 
     def create_call_activity(self, external_id: str, activity: Dict[str, Any]) -> Dict[str, Any]:
-        """Record a call outcome as a note on the Squid person.
+        """Record a call outcome as a note on the Squid-CRM person.
 
         The note carries call metadata only (status, disposition, timing), no
         transcript, phone number or email. Both writes use keys derived from
@@ -205,7 +205,7 @@ class SquidCrmAdapter(CrmAdapter):
         if not call_id:
             raise CrmError("call activity requires callId")
         if not external_id:
-            raise CrmError("call activity requires a Squid person id")
+            raise CrmError("call activity requires a Squid-CRM person id")
         status = _string(activity.get("status")) or "unknown"
         disposition = _string(activity.get("disposition"))
         lines = [f"- Status: {status}"]
@@ -245,7 +245,7 @@ class SquidCrmAdapter(CrmAdapter):
         return {"provider": self.provider, "noteId": note_id, "noteTargetId": target.get("id")}
 
     def map_record(self, person: Dict[str, Any]) -> CanonicalContact:
-        """Map a raw Squid person payload (REST or webhook) to a canonical contact."""
+        """Map a raw Squid-CRM person payload (REST or webhook) to a canonical contact."""
         return self._map_person(person)
 
     def verify_webhook(

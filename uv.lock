@@ -2831,7 +2831,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "voxora-orchestrator"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "services/orchestrator" }
 dependencies = [
     { name = "cryptography" },

@@ -7,7 +7,7 @@ from typing import Dict, List
 
 import pytest
 
-from tests.test_squid_adapter import BASE, PEOPLE, FakeSquidTransport
+from tests.test_squid_crm_adapter import BASE, PEOPLE, FakeSquidTransport
 from voxora.crm.base import (
     CanonicalContact,
     ConnectionTest,
@@ -17,7 +17,7 @@ from voxora.crm.base import (
     FieldInfo,
     NotSupportedError,
 )
-from voxora.crm.squid import SquidCrmAdapter
+from voxora.crm.squid_crm import SquidCrmAdapter
 
 _ID = 0
 
@@ -33,7 +33,7 @@ def _contact() -> CanonicalContact:
 
 
 def _records() -> List[CanonicalContact]:
-    from voxora.crm.squid import SquidCrmAdapter  # reuse mapper
+    from voxora.crm.squid_crm import SquidCrmAdapter  # reuse mapper
     return [SquidCrmAdapter("http://x", "k").map_record(person) for person in PEOPLE]
 
 
@@ -268,8 +268,8 @@ def test_sync_reports_bad_provider_consent_per_record(database) -> None:
 
 def test_sync_skips_unsupported_consent_honestly(database) -> None:
     adapter = _SQUID_SYNC()
-    # Squid declares no consent/suppression capability (verified against the
-    # Squid client source: no consent or suppression objects exist there).
+    # Squid-CRM declares no consent/suppression capability (verified against the
+    # Squid-CRM client source: no consent or suppression objects exist there).
     assert not adapter.capabilities().consent_read
     with pytest.raises(NotSupportedError):
         adapter.get_consent("any")

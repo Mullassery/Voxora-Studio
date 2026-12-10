@@ -1,7 +1,7 @@
 # Near-term production hygiene — design (small)
 
 Approves the session order: worker safety → metrics → second CRM adapter.
-Blocked items (live Squid, Twilio live, media-backend choice, real-recording
+Blocked items (live Squid-CRM, Twilio live, media-backend choice, real-recording
 analytics) stay out — they need servers/credentials/legal review Voxora does
 not have here.
 

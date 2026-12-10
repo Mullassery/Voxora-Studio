@@ -1,14 +1,14 @@
-"""Inbound Squid webhook processing with idempotent upserts."""
+"""Inbound Squid-CRM webhook processing with idempotent upserts."""
 
 from __future__ import annotations
 
 from typing import Any, Dict
 
 from ..db import Database
-from .squid import SquidCrmAdapter
+from .squid_crm import SquidCrmAdapter
 
 
-def process_squid_event(
+def process_squid_crm_event(
     db: Database,
     adapter: SquidCrmAdapter,
     tenant_id: str,
@@ -26,7 +26,7 @@ def process_squid_event(
         return {"status": "failed", "reason": str(error)}
     if operation in {"deleted", "soft_deleted", "destroyed"}:
         db.revoke_contact_by_external(
-            tenant_id, adapter.provider, contact.external_id, f"deleted in Squid ({event_type})"
+            tenant_id, adapter.provider, contact.external_id, f"deleted in Squid-CRM ({event_type})"
         )
         return {"status": "revoked", "externalId": contact.external_id}
     values = contact.as_values()

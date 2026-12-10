@@ -2,7 +2,7 @@
 
 ## Assumptions made and why
 
-1. **Squid contract is stable.** The adapter follows verified contracts from the Squid-CRM client source (REST envelopes `data.people`/`totalCount`, `Bearer api_…` auth, HMAC-SHA256 raw-body webhook signing, person field names). *Risk:* a live Squid server with schema drift would surface mismatches at request time. *Mitigation:* adapter errors are typed (`CrmError` with retryable flag), and `describe_fields()` reports what Squid actually exposes.
+1. **Squid-CRM contract is stable.** The adapter follows verified contracts from the Squid-CRM client source (REST envelopes `data.people`/`totalCount`, `Bearer api_…` auth, HMAC-SHA256 raw-body webhook signing, person field names). *Risk:* a live Squid-CRM server with schema drift would surface mismatches at request time. *Mitigation:* adapter errors are typed (`CrmError` with retryable flag), and `describe_fields()` reports what Squid-CRM actually exposes.
 2. **SQLite is sufficient for M0.** WAL mode + explicit transitions + single-process worker. *Risk:* campaign claims (`claim_recipients`) rely on transactions with `BEGIN IMMEDIATE`-style isolation; concurrent multi-process orchestration is explicitly out of scope until M4 (Postgres).
 3. **`zoneinfo` availability.** Python 3.9.6 on macOS has system tzdata; Linux CI images may need `tzdata` at runtime. *Untested assumption* flagged here.
 4. **Simulation is a feature, not a stopgap.** The product contract in this build is "simulated calls only". Every consumer must see `simulated: true` on calls; UI and audit repeat it.
@@ -22,7 +22,7 @@
 ### Project / honest-reporting risks
 - **Unverified scaffolding:** compose stack and CI workflow are written but not executed this session. They should not be described as green until run.
 - **Session version drift:** CI pins `fastapi==0.115.*` while the dev venv used 0.128.8; behavior parity unverified.
-- **Squid repo Rust test suite** exceeded the time budget earlier (`cargo test -p squid-core` >180 s); if that repo is considered part of delivery, budget for the full run.
+- **Squid-CRM repo Rust test suite** exceeded the time budget earlier (`cargo test -p squid-crm-core` >180 s); if that repo is considered part of delivery, budget for the full run.
 
 ## Open questions
 
@@ -30,4 +30,4 @@
 2. Is a consent object required in M2's second CRM, or is "consent managed in Voxora only" the supported story for CRMs that lack it?
 3. Retention: how long do call events/transcripts persist before pruning? Current schema retains everything indefinitely.
 4. Should `dry_run` be a per-campaign blast radius guard (e.g. hard cap of e.g. 20 recipients) until live calling exists?
-5. Does the Squid webhook payload ever omit `x-squid-signature` deliberately (e.g. internal replay)? Current code rejects unsigned events — confirm that's intended.
+5. Does the Squid-CRM webhook payload ever omit `x-squid-signature` deliberately (e.g. internal replay)? Current code rejects unsigned events — confirm that's intended.

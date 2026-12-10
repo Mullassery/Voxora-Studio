@@ -240,8 +240,8 @@ def test_telephony_providers_tell_the_truth(client) -> None:
 
 
 def test_sync_uses_adapter_and_imports_contacts(client) -> None:
-    from tests.test_squid_adapter import PEOPLE
-    from voxora.crm.squid import SquidCrmAdapter
+    from tests.test_squid_crm_adapter import PEOPLE
+    from voxora.crm.squid_crm import SquidCrmAdapter
 
     connection = client.post(
         "/api/v1/integrations/crm/connections",
@@ -432,8 +432,8 @@ def test_ai_decide_unknown_profile_is_501_with_configured_list(
 
 
 def test_call_activity_is_pushed_to_the_contacts_crm(client) -> None:
-    from tests.test_squid_adapter import PEOPLE
-    from voxora.crm.squid import SquidCrmAdapter
+    from tests.test_squid_crm_adapter import PEOPLE
+    from voxora.crm.squid_crm import SquidCrmAdapter
 
     connection = client.post(
         "/api/v1/integrations/crm/connections",

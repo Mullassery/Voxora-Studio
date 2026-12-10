@@ -1,4 +1,4 @@
-"""Contract tests for the Squid CRM -> Voxora audience-import endpoint.
+"""Contract tests for the Squid-CRM -> Voxora audience-import endpoint.
 
 The endpoint under contract is `POST /api/v1/campaigns/import-audience`; the
 shapes here mirror the ecosystem ADR (docs/migration/migration-adr.md ADR-3A).

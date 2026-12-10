@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based
+on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Changed
+
+- The Squid-CRM connector uses the repository's name: provider id `squid-crm`
+  (connections and contacts saved as `squid` keep working), webhook URL
+  `/api/v1/webhooks/squid-crm/{connection_id}` (the old
+  `/api/v1/webhooks/squid/…` URL still accepts deliveries), and module
+  `voxora.crm.squid_crm`. Comments and docs point at Squid-CRM's renamed
+  crates (`squid-crm-*`).

@@ -1,7 +1,7 @@
 # Ecosystem Migration — Capability Inventory (Phase 1)
 
-Pipeline: **MudFish → QuillSift → Squid CRM → Voxora Studio → PyInterviewBot**
-Migration branch: `ecosystem-integration` (baseline SHAs — Voxora `ebd1d04`, Squid `015a2e8`, PyInterviewBot `24e67ca`).
+Pipeline: **MudFish → QuillSift → Squid-CRM → Voxora Studio → PyInterviewBot**
+Migration branch: `ecosystem-integration` (baseline SHAs — Voxora `ebd1d04`, Squid-CRM `015a2e8`, PyInterviewBot `24e67ca`).
 Rule of record: every product is independently installable, testable, deployable, maintainable. Integration only via documented HTTP APIs, signed webhooks, or portable file formats. **No cross-repository source-code imports; no shared databases.**
 
 ---
@@ -20,20 +20,20 @@ Rule of record: every product is independently installable, testable, deployable
 
 **Upstream rule:** MudFish and QuillSift never call Voxora/PyInterviewBot APIs and never receive voice webhooks. They terminate at producing structured content artifacts.
 
-## 3. Squid CRM (owns contacts, segmentation, audiences, eligibility records; never executes calls)
+## 3. Squid-CRM (owns contacts, segmentation, audiences, eligibility records; never executes calls)
 
 Facts that shape the audience contract (paths verified in repo):
 
 | Area | Reality |
 |---|---|
-| DB | PostgreSQL only (sqlx), shared `core` schema + per-workspace schema (`crates/squid-db/migrations/`) |
+| DB | PostgreSQL only (sqlx), shared `core` schema + per-workspace schema (`crates/squid-crm-db/migrations/`) |
 | Person | `workspace/0001_person.sql` + `0002_person_contract.sql`: `primary_email`, `additional_emails[]`, `phones` JSONB, `job_title`, `company_id` (no FK), soft delete |
-| Filters | `FilterExpr` AST (Person + Company leaves, And/Or/Not) `crates/squid-core/src/lib.rs:378`; SQL compiler `crates/squid-db/src/lib.rs:238`; keyset pagination `(created_at,id)`; consumed by REST `parse_filter` (`crates/squid-api/src/rest.rs:3854`) and GraphQL `PersonFilterInput` (`crates/squid-api/src/graphql.rs:702`) |
+| Filters | `FilterExpr` AST (Person + Company leaves, And/Or/Not) `crates/squid-crm-core/src/lib.rs:378`; SQL compiler `crates/squid-crm-db/src/lib.rs:238`; keyset pagination `(created_at,id)`; consumed by REST `parse_filter` (`crates/squid-crm-api/src/rest.rs:3854`) and GraphQL `PersonFilterInput` (`crates/squid-crm-api/src/graphql.rs:702`) |
 | Audience primitive | **None exists** — no segment/list/audience/tag/campaign table; closest artifact is UI `views` (`core/0004_views.sql`), not reusable as a query |
 | Consent/suppression | **None in product**; documented as adjacent-repo concern (`ECOSYSTEM_INTEGRATION.md`) — records will arrive from upstream organizers, Voxora enforces fail-closed at call time |
-| Webhooks | Mature: HMAC-SHA256 signing, durable delivery + retry + replay (`core/0009/0012/0013_*.sql`, `crates/squid-api/src/rest.rs:2900-2963`) — the transport for audience events |
+| Webhooks | Mature: HMAC-SHA256 signing, durable delivery + retry + replay (`core/0009/0012/0013_*.sql`, `crates/squid-crm-api/src/rest.rs:2900-2963`) — the transport for audience events |
 | Machine auth | Workspace API keys (`core.api_keys`, SHA-256 hash; `generateApiKeyToken` GraphQL) + JWT bearer → Voxora/PyInterviewBot will each use their own scoped key |
-| Two filter engines | `FilterExpr`→SQL (persons/opportunity/task/note) vs in-memory `FilterNode` (`crates/squid-api/src/filtering.rs`, companies) — audience queries go through the SQL engine only |
+| Two filter engines | `FilterExpr`→SQL (persons/opportunity/task/note) vs in-memory `FilterNode` (`crates/squid-crm-api/src/filtering.rs`, companies) — audience queries go through the SQL engine only |
 | Python client | `python/src/squid_crm/SquidClient` (http helpers, graphql, list/create person) — thin; audience methods will be added here |
 | Tests | `cargo test --workspace`; integration DB via `TEST_DATABASE_URL`; clippy `-D warnings` |
 
@@ -49,7 +49,7 @@ Current posture (this repo, mostly pre-verified Phase 1–7 work):
 | Call state | Orchestrator SQLite/Postgres, sole-writer settle path (`settle_provider_call`), webhook replay dedupe tests |
 | LLM | `voxora_ai.openrouter` (OpenAI-compatible chat completions, `usage.include:true` billing capture `cost`/tokens, retryable-status map, response_format fallback, AgentBrain turn hook, fail-closed provider selection `VOXORA_LLM_PROVIDER`) |
 | Voice runtime | Rust `voxora-voice-runtime` + PyO3 bridge wheel (maturin), `ScriptLatency` camelCase export, 20 feature tests |
-| CRM ingest | Squid adapter (physiques + company metadata → `custom_fields`), consent/suppression capability-driven sync, webhook replay harness |
+| CRM ingest | Squid-CRM adapter (physiques + company metadata → `custom_fields`), consent/suppression capability-driven sync, webhook replay harness |
 | API | FastAPI `/api/v1/...`, HMAC webhook signatures, audit trail, campaign engine with idempotent campaign/call creation, retries |
 | Missing for contracts | `POST /api/v1/campaigns/import-audience`, `voice-sessions` lifecycle endpoints, mid-call `instructions` interface, versioned webhook dispatcher to `external_application`, transcript/recording retrieval, OpenTelemetry Prometheus traces |
 

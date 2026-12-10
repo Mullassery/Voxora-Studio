@@ -33,17 +33,17 @@ The default demo has no code path to a real phone number. Twilio, Amazon Connect
 
 - **MarTech and campaign operators** who need a consented outbound calling workflow with suppression, calling windows, and retries, without dialing a real number.
 - **Voice-AI builders** who want a deterministic scripted bridge and a testable turn-detection engine before committing to a live media provider.
-- **CDP and data teams** that need CRM contact sync and webhook replay against a source-verified Squid contract.
+- **CDP and data teams** that need CRM contact sync and webhook replay against a source-verified Squid-CRM contract.
 - **Content and operations teams** that need generated campaign audio assets, variants, long-form scripts, and CSV batch processing in a local-first console.
 - **Maintainers and reviewers** who want provider seams that fail closed and clearly separate documented-contract support from live-server verification.
 
 ## What it is not
 
 - **Not a telephony carrier, SIP trunk, or contact center.** The default runtime places no calls and carries no real-time media. SIP/RTP/WebSocket transport is future work behind a compliance review.
-- **Not a CRM source of truth.** The Squid adapter syncs contacts and webhooks; consent and suppression enforcement stay in Voxora, and Squid's missing capabilities are never faked.
+- **Not a CRM source of truth.** The Squid-CRM adapter syncs contacts and webhooks; consent and suppression enforcement stay in Voxora, and Squid's missing capabilities are never faked.
 - **Not a general LLM framework.** It implements one agent-turn contract with a deterministic mock and an opt-in OpenRouter provider.
 - **Not a live STT/TTS/VAD stack.** The provider routing table refuses unverified `(provider, modality, language)` combinations; audio generation's OpenAI TTS adapter is documented-contract only.
-- **Not a paid-API test harness.** Tests never call live Twilio, OpenRouter, Squid, or OpenAI endpoints.
+- **Not a paid-API test harness.** Tests never call live Twilio, OpenRouter, Squid-CRM, or OpenAI endpoints.
 
 ## Project status
 
@@ -298,7 +298,7 @@ The M10 surface is deliberately separate from live calls. It generates assets wi
 - [Architecture](docs/architecture.md) — components, data flow, and provider seams.
 - [Roadmap](docs/roadmap.md) — M0–M10 status and deferred work.
 - [Risks and assumptions](docs/risks-and-assumptions.md) — what could invalidate current claims.
-- [Migration ADR](docs/migration/migration-adr.md) — boundaries with Squid CRM and PyInterviewBot.
+- [Migration ADR](docs/migration/migration-adr.md) — boundaries with Squid-CRM and PyInterviewBot.
 - [Capability inventory](docs/migration/capability-inventory.md) — cross-repo ownership.
 - [Voice intelligence DSP comparison](docs/voice-intelligence/dsp-engine-comparison.md) — Rust DSP design notes.
 - [M10 specs and plans](docs/superpowers/) — audio generation, variants, long-form, and batch design records.
@@ -318,7 +318,7 @@ docs/                     architecture · implementation-audit · roadmap · ris
 **Blocked / failed:**
 
 - Live Twilio and Amazon Connect calls require real credentials plus a compliance review; no live-server verification exists here.
-- Live Squid instance verification requires a running server and credentials.
+- Live Squid-CRM instance verification requires a running server and credentials.
 - Real STT/TTS/VAD verification requires observed field data for the quirks registry; the registry is intentionally empty.
 - Multi-worker audio batch deployments need a shared lease; the current worker uses a local SQLite/Postgres claim loop.
 
@@ -352,7 +352,7 @@ cd apps/console && npm run build
 - [PyInterviewBot](../PyInterviewBot) — interview methodology and rubric scoring; Voxora owns telephony, call state, and agent runtime.
 - [PyReverseETL](../PyReverseETL) — activation layer that pushes segments to CRM and marketing destinations.
 - [PyCustomerHub](../PyCustomerHub) — CDP ingestion infrastructure that can feed Voxora's contact and audience imports.
-- [Squid-CRM](../Squid) — contact source and call-outcome sink. Squid exposes no consent or suppression API, so the adapter declares `consent_read` and `suppression_read` unsupported, and consent shows as `unknown` until it is recorded in Voxora. Call outcomes are written back as a Squid note on the person: `POST /api/v1/integrations/crm/connections/{connection_id}/calls/{call_id}/activity` sends one finished call (status, disposition, timing, campaign; no phone, email or transcript). Writes are keyed by call id, so a retry replays instead of adding a second note. A call whose contact came from another source is refused with `409 contact_not_from_connection`.
+- [Squid-CRM](../Squid) — contact source and call-outcome sink. Squid-CRM exposes no consent or suppression API, so the adapter declares `consent_read` and `suppression_read` unsupported, and consent shows as `unknown` until it is recorded in Voxora. Call outcomes are written back as a Squid-CRM note on the person: `POST /api/v1/integrations/crm/connections/{connection_id}/calls/{call_id}/activity` sends one finished call (status, disposition, timing, campaign; no phone, email or transcript). Writes are keyed by call id, so a retry replays instead of adding a second note. A call whose contact came from another source is refused with `409 contact_not_from_connection`.
 
 [Browse all projects →](../Mullassery-profile)
 

@@ -34,8 +34,8 @@ Coverage of the 52 tests:
 - credential sealing/export, HMAC webhook signature, redaction — `test_secret_box.py`
 - consent/suppression/calling-window/retry/backoff — `test_eligibility.py`
 - campaign engine: validate, dry-run execution, retries, ineligible handling, cancel, audit — `test_campaign_engine.py`
-- Squid adapter against the verified contract (auth, envelopes, retries with Retry-After, webhook HMAC/dedupe, field discovery honesty) — `test_squid_adapter.py` (8 tests)
-- adapter contract: memory fake + Squid parametrized (12 tests)
+- Squid-CRM adapter against the verified contract (auth, envelopes, retries with Retry-After, webhook HMAC/dedupe, field discovery honesty) — `test_squid_adapter.py` (8 tests)
+- adapter contract: memory fake + Squid-CRM parametrized (12 tests)
 - HTTP API end-to-end with tenant isolation, RBAC, lifecycle, secrets-never-returned, webhook ingestion, audit — `test_api.py` (16 tests)
 
 Lint/type:
@@ -102,13 +102,13 @@ $ npm run build  # tsc -p tsconfig.json && vite build — 0 errors, 148 kB js / 
 - **Real LLM.** `ai-runtime` is a deterministic scripted agent; `real_llm: False` is declared in its capabilities.
 - **Docker Compose stack.** ~~Written but not verified~~ **Now verified twice** (2026-10-31 sqlite-backed; 2026-11-01 postgres-backed with `VOXORA_STORAGE=postgres`).
 - **CI workflow.** ~~Written but not executed~~ **Now green on GitHub** (runs 41192274198 and 41259238748; Python job pinned to `ubuntu-24.04` because 26.04-dropping-3.9; Rust + Node jobs green).
-- **Squid Rust tests.** In the separate Squid-CRM repo, `cargo test -p squid-core` exceeded a 180 s timeout here earlier; unverified locally (recorded then, repeated now: not claimed as passing).
+- **Squid-CRM Rust tests.** In the separate Squid-CRM repo, `cargo test -p squid-crm-core` exceeded a 180 s timeout here earlier; unverified locally (recorded then, repeated now: not claimed as passing).
 - **Console↔API live browser test.** The console builds and its API client targets the implemented endpoints; no browser E2E was run.
-- **Live Squid server.** All Squid verification is against source-derived fake transports, never a running Squid instance (the source itself lives in this workspace's Squid-CRM repo, so contract fidelity is high, but it is still not a live-server test).
+- **Live Squid-CRM server.** All Squid-CRM verification is against source-derived fake transports, never a running Squid-CRM instance (the source itself lives in this workspace's Squid-CRM repo, so contract fidelity is high, but it is still not a live-server test).
 
 ## Assumptions made (not verified)
 
-- Squid contract details were verified from Squid-CRM source (`rest.rs`, `webhooks` signing, API-key bearer format) at commit `015a2e8` in this session's earlier work; behavior match with a *live* Squid server was not tested against a running instance beyond the shipped fake transport.
+- Squid-CRM contract details were verified from Squid-CRM source (`rest.rs`, `webhooks` signing, API-key bearer format) at commit `015a2e8` in this session's earlier work; behavior match with a *live* Squid-CRM server was not tested against a running instance beyond the shipped fake transport.
 - `VOXORA_API_TOKENS` JSON shape (`token → {tenant_id, role}`) is our choice, not any external contract.
 - Session-pinned versions (fastapi 0.128.8 in dev-venv vs 0.115.* in Docker/CI) were not cross-tested; the test suite runs on 0.128.8.
 
@@ -117,7 +117,7 @@ $ npm run build  # tsc -p tsconfig.json && vite build — 0 errors, 148 kB js / 
 | Requested | Status |
 |---|---|
 | Working minimal web app executable end-to-end | ✅ (orchestrator API + tests; console builds) |
-| CRM integration working with real client | ✅ adapter verified against source; not against a live Squid server |
+| CRM integration working with real client | ✅ adapter verified against source; not against a live Squid-CRM server |
 | All documented flows tested | ⚠️ core flows tested (59 tests); compose/browser/CI unexecuted |
 | Deployment tools present and verified | ✅ compose built + exercised end-to-end via proxy |
 | No unverified claims | This file is the check. |
@@ -144,7 +144,7 @@ $ PYTHONPATH=services/orchestrator/src:services/ai-runtime/src .venv/bin/python 
 - `test_webhook_replay.py` (4 tests) drives the actual HTTP endpoint with signed raw bodies: duplicate event-id delivery → `duplicate` no-op; tampered body under original signature → 401 before dedupe; replayed upsert after a deletion does **not** resurrect (dedupe-first win); out-of-order deliveries resolve last-accepted-wins deterministically per external id — semantics pinned in the test docstring and `sync`/`db` code.
 
 ### Consent/suppression sync honesty (Phase 3)
-- `crm/sync.py` enrichment is capability-driven: adapters declaring `consent_read`/`suppression_read` get per-record provider consent/suppression pulled and applied during sync; Squid (capacity verified false against client source) is never asked and stays at `unknown` — asserted in `test_crm_contract.py`. Suppression is escalate-only: a provider "clear" never un-suppresses (compliance-safe default, documented in the module docstring). Bad provider states count per-record as `failed` with the reason surfaced.
+- `crm/sync.py` enrichment is capability-driven: adapters declaring `consent_read`/`suppression_read` get per-record provider consent/suppression pulled and applied during sync; Squid-CRM (capacity verified false against client source) is never asked and stays at `unknown` — asserted in `test_crm_contract.py`. Suppression is escalate-only: a provider "clear" never un-suppresses (compliance-safe default, documented in the module docstring). Bad provider states count per-record as `failed` with the reason surfaced.
 - Also honest: adapters that *claim* a capability but raise `NotSupportedError` produce per-record errors, not silent skips.
 
 ### Request-model tightening (Phase 3)
@@ -155,7 +155,7 @@ $ PYTHONPATH=services/orchestrator/src:services/ai-runtime/src .venv/bin/python 
 - `docker compose up -d --build` with a `postgres:16` service + healthcheck: orchestrator healthy with `VOXORA_STORAGE=postgres`; tenants + seeded contacts verified present in Postgres; ready/overview fetched through the nginx proxy; stack torn down (`docker compose down -v`).
 
 ### Not done / unchanged (still honest)
-- No live Squid server, no live telephony, no real LLM, no browser E2E — all as above.
+- No live Squid-CRM server, no live telephony, no real LLM, no browser E2E — all as above.
 
 ### Voice-runtime <-> orchestrator seam (Phase 4, verified 2026-11-01)
 - Rust: `bridge.rs` gained a canonical JSON export (`summary_to_json`, `run_with_timing` per-turn timing) with golden tests (17 tests plain, 20 with `pyo3-bindings`); `pybridge.rs` exposes `run_scripted_call_json` via maturin (`pyproject.toml`, abi3 py39, feature-gated so plain `cargo test` never links `extension-module`).
@@ -210,7 +210,7 @@ Full suite this session: 247 orchestrator tests + 20 ai-runtime tests
 green (SQLite + Postgres); ruff clean; mypy: 3 pre-existing
 import-untyped notes on third-party modules (voxora_voice_runtime,
 pyreverseetl) unchanged. Not verified live: no real telephony, no real
-LLM, no live Squid — unchanged honest boundaries.
+LLM, no live Squid-CRM — unchanged honest boundaries.
 
 ## M9 Voice Boost settings surface (2026-11-13, verified this session)
 

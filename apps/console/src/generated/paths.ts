@@ -36,6 +36,8 @@ export const PATH_CampaignsByCampaignIdValidate = (args: { campaign_id: string; 
 export const PATH_Contacts = "/api/v1/contacts";
 export const PATH_ContactsByContactId = (args: { contact_id: string; }): string => `/api/v1/contacts/${args.contact_id}`;
 export const PATH_ContactsByContactIdConsent = (args: { contact_id: string; }): string => `/api/v1/contacts/${args.contact_id}/consent`;
+export const PATH_ContactsByContactIdConsentRecords = (args: { contact_id: string; }): string => `/api/v1/contacts/${args.contact_id}/consent/records`;
+export const PATH_DsrTasks = "/api/v1/dsr/tasks";
 export const PATH_Health = "/api/v1/health";
 export const PATH_IntegrationsCrmConnections = "/api/v1/integrations/crm/connections";
 export const PATH_IntegrationsCrmConnectionsByConnectionId = (args: { connection_id: string; }): string => `/api/v1/integrations/crm/connections/${args.connection_id}`;
@@ -77,5 +79,5 @@ export const PATH_VoiceTurnEnginesByEngineIdProviderFailure = (args: { engine_id
 export const PATH_VoiceTurnEnginesByEngineIdProviderRecovery = (args: { engine_id: string; }): string => `/api/v1/voice/turn/engines/${args.engine_id}/provider-recovery`;
 export const PATH_VoiceTurnEnginesByEngineIdSemantic = (args: { engine_id: string; }): string => `/api/v1/voice/turn/engines/${args.engine_id}/semantic`;
 export const PATH_VoiceTurnEnginesByEngineIdTranscript = (args: { engine_id: string; }): string => `/api/v1/voice/turn/engines/${args.engine_id}/transcript`;
-export const PATH_WebhooksSquidByConnectionId = (args: { connection_id: string; }): string => `/api/v1/webhooks/squid/${args.connection_id}`;
+export const PATH_WebhooksSquidCrmByConnectionId = (args: { connection_id: string; }): string => `/api/v1/webhooks/squid-crm/${args.connection_id}`;
 export const PATH_Metrics = "/metrics";

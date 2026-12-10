@@ -411,7 +411,7 @@ class AudienceContact(BaseModel):
 
 
 class AudienceImport(BaseModel):
-    """Squid CRM -> Voxora audience-import envelope.
+    """Squid-CRM -> Voxora audience-import envelope.
 
     Provenance is mandatory: every campaign created from an audience records
     where it came from and which audience version fed it. Consent is
@@ -433,7 +433,7 @@ class AudienceImport(BaseModel):
 
 
 class CrmConnectionCreate(BaseModel):
-    provider: str = Field(default="squid")
+    provider: str = Field(default="squid-crm")
     name: str = Field(min_length=1, max_length=120)
     base_url: str = Field(min_length=8, max_length=500)
     api_key: str = Field(min_length=8, max_length=4096)
@@ -442,9 +442,9 @@ class CrmConnectionCreate(BaseModel):
     @field_validator("provider")
     @classmethod
     def provider_valid(cls, value: str) -> str:
-        if value != "squid":
-            raise ValueError("Only the verified Squid CRM adapter is available")
-        return value
+        if value not in ("squid-crm", "squid"):  # "squid": pre-rename spelling
+            raise ValueError("Only the verified Squid-CRM adapter is available")
+        return "squid-crm"
 
     @field_validator("base_url")
     @classmethod

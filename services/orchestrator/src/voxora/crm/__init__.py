@@ -6,14 +6,23 @@ from typing import Any, Dict, Optional
 
 from ..security import SecretBox
 from .leadconnector import LeadConnectorCrmAdapter
-from .squid import SquidCrmAdapter
+from .squid_crm import SquidCrmAdapter
+
+
+# Provider ids that were renamed; rows saved before a rename keep the old id.
+_PROVIDER_ALIASES = {"squid": "squid-crm"}
+
+
+def canonical_provider(provider: str) -> str:
+    """Return the current id for a CRM provider (maps pre-rename ids)."""
+    return _PROVIDER_ALIASES.get(provider, provider)
 
 
 def provider_catalog() -> list:
     return [
         {
-            "id": "squid",
-            "name": "Squid CRM",
+            "id": "squid-crm",
+            "name": "Squid-CRM",
             "implemented": True,
             "verifiedAgainst": "Mullassery/Squid-CRM main @ 015a2e8",
             "capabilities": SquidCrmAdapter.capabilities().as_dict(),
@@ -48,7 +57,7 @@ def build_crm_adapter(
     api_key = secret_box.decrypt(connection["api_key_encrypted"])
     provider = connection["provider"]
     config = connection.get("config") or {}
-    if provider == "squid":
+    if canonical_provider(provider) == "squid-crm":
         return SquidCrmAdapter(
             base_url=connection["base_url"],
             api_key=api_key,

@@ -97,9 +97,9 @@ The M7/P9 boundary stands: `/voice-sessions/{id}/say` stays 404. Generated
 assets are operator-reviewed campaign material; nothing synthesized here is
 injected into a running call.
 
-## CRM integration — Squid (first integration, verified against source)
+## CRM integration — Squid-CRM (first integration, verified against source)
 
-The Squid adapter (`crm/sqib…squid.py`) was written against verified client
+The Squid-CRM adapter (`crm/sqib…squid.py`) was written against verified client
 contracts from `Squid-CRM` (commit `015a2e8`):
 
 - REST envelopes `data.people`/`totalCount`/`pageInfo`.
@@ -112,11 +112,11 @@ contracts from `Squid-CRM` (commit `015a2e8`):
   event id before processing.
 - Person fields map `.name.firstName/.lastName`, `.emails.primaryEmail`,
   `.phones.primaryPhoneNumber/primaryPhoneCallingCode`.
-- Honest capability declaration: Squid exposes no consent or suppression
+- Honest capability declaration: Squid-CRM exposes no consent or suppression
   objects, so the adapter reports `consent_read=False` and
   `suppression_read=False`; reading them raises `NotSupportedError` instead
   of failing silently.
-- Call activity (`call_activity_write=True`) is a Squid note (`/rest/notes`)
+- Call activity (`call_activity_write=True`) is a Squid-CRM note (`/rest/notes`)
   linked to the person by a note target (`/rest/noteTargets`). Both writes
   carry `Idempotency-Key`s derived from the Voxora call id. The note holds
   call metadata only.

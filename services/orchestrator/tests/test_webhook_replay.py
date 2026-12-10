@@ -1,6 +1,6 @@
 """Replay harness: duplicate and out-of-order webhook delivery semantics.
 
-Squid's delivery contract (verified against the client source): events carry a
+Squid-CRM's delivery contract (verified against the client source): events carry a
 unique ``x-squid-event-id`` and are signed with HMAC-SHA256 over the raw body.
 This harness pins the semantics the orchestrator guarantees:
 
@@ -75,7 +75,7 @@ def _delivery(payload: dict, event_id: str, event_type: str = "person.upserted")
 
 
 def _post(client, connection_id: str, raw: bytes, headers: dict):
-    return client.post(f"/api/v1/webhooks/squid/{connection_id}", content=raw, headers=headers)
+    return client.post(f"/api/v1/webhooks/squid-crm/{connection_id}", content=raw, headers=headers)
 
 
 def _contact_names(client) -> dict:
@@ -155,3 +155,12 @@ def test_out_of_order_deliveries_last_accepted_delivery_wins(client) -> None:
     # Re-delivering the newer event id is a duplicate and does NOT flip data.
     assert _post(client, connection_id, newer, newer_headers).json()["status"] == "duplicate"
     assert _contact_names(client)["p-ooo"] == "Older"
+
+
+def test_pre_rename_webhook_url_still_delivers(client) -> None:
+    # Squid-CRM workspaces configured before the rename still post to /webhooks/squid/.
+    connection_id = _create_connection(client)
+    raw, headers = _delivery(_person_payload("p-9", "Lin", "+15551230009"), "evt-legacy")
+    response = client.post(f"/api/v1/webhooks/squid/{connection_id}", content=raw, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "upserted"

@@ -8,11 +8,11 @@ Status: accepted for baseline planning on branch `ecosystem-integration`. Produc
 |---|---|---|
 | MudFish | crawling, page fetch/parse, field extraction | voice, interviews, CRM writes |
 | QuillSift | document/content extraction to Markdown/text/schema JSON, LLM extraction orchestration | voice, interviews, voice webhooks |
-| Squid CRM | contacts, **audiences/segments (query-qualified subsets)**, eligibility/suppression record storage, exports | call execution, telephony, interview methodology, consent *enforcement* |
+| Squid-CRM | contacts, **audiences/segments (query-qualified subsets)**, eligibility/suppression record storage, exports | call execution, telephony, interview methodology, consent *enforcement* |
 | Voxora Studio | telephony providers (incl. Twilio, Vapi-compatible adapter), OpenRouter connectivity + model routing, voice-agent runtime, call/session state (sole-writer), recordings/transcripts storage, retries/scheduling/campaign execution, import of audiences | interview methodology, question selection, scoring, transcripts-of-interview interpretation |
 | PyInterviewBot | interview templates/stages/competencies, question selection + adaptive depth, evidence graphs, rubrics/scoring, reports | Twilio calls, separate voice-agent runtime, OpenRouter API keys, call scheduling |
 
-Consent model: consent/suppression **records originate in the CRM layer** (Squid or ingestion); **enforcement is Voxora, fail-closed, at session creation** (no consent record ⇒ no dial). PyInterviewBot performs eligibility-agnostic interview work only.
+Consent model: consent/suppression **records originate in the CRM layer** (Squid-CRM or ingestion); **enforcement is Voxora, fail-closed, at session creation** (no consent record ⇒ no dial). PyInterviewBot performs eligibility-agnostic interview work only.
 
 ## ADR-0002 — Independence and the no-source-import rule (supersedes any in-process-import idea)
 
@@ -26,8 +26,8 @@ Consent model: consent/suppression **records originate in the CRM layer** (Squid
 
 ## ADR-0003 — Integration contracts (v1, all versioned envelopes)
 
-### A. Squid CRM → Voxora (audience)
-- Squid: `POST /api/v1/audiences` `{name, filter}` (persisted FilterExpr; audited), `GET /api/v1/audiences/{id}` (definition + current version), `POST /api/v1/audiences/{id}/exports` `{format: json|csv}` → export document with `audience_version`, generated via the person SQL compile path; machine auth = Squid API key (Bearer); CSV/JSON files are the portable fallback for offline import.
+### A. Squid-CRM → Voxora (audience)
+- Squid-CRM: `POST /api/v1/audiences` `{name, filter}` (persisted FilterExpr; audited), `GET /api/v1/audiences/{id}` (definition + current version), `POST /api/v1/audiences/{id}/exports` `{format: json|csv}` → export document with `audience_version`, generated via the person SQL compile path; machine auth = Squid-CRM API key (Bearer); CSV/JSON files are the portable fallback for offline import.
 - Voxora: `POST /api/v1/campaigns/import-audience` per target spec — preserves `external_contact_id`, records `source`, `audience_id`, `audience_version` (hot-wheel campaign provenance), validates `phone` (E.164), checks consent/suppression, idempotent dedupe on (campaign, external_contact_id), per-record reject/error capture with reasons rejected list in the response; consent/suppression never silently overridden (fail-closed rejects, reported).
 
 ### B. Voxora → PyInterviewBot (voice sessions)
@@ -37,8 +37,8 @@ Consent model: consent/suppression **records originate in the CRM layer** (Squid
 ### C. Voxora events (versioned webhooks out)
 Envelope exactly as specified (`event_id`, `event_type: voice_session.*|transcript.ready|recording.ready`, `event_version:"1.0"`, `occurred_at`, `session_id`, `external_application`, `external_session_id`, `data`). Delivery: HMAC-signed, at-least-once, retry + dead-letter + replay, per-dispatcher audit. Consumers (PyInterviewBot) must process idempotently and tolerate out-of-order/late arrival.
 
-### D. PyInterviewBot → Squid CRM (post-interview outcomes)
-`POST {squid}/api/v1/outcomes/...` (or audited webhook, whichever Squid surfaces first) storing **references + permitted summary only** (`report_reference`, rubric aggregate scores) — full transcripts and rubric internals stay in PyInterviewBot. Auth: PyInterviewBot-specific scoped API key.
+### D. PyInterviewBot → Squid-CRM (post-interview outcomes)
+`POST {squid}/api/v1/outcomes/...` (or audited webhook, whichever Squid-CRM surfaces first) storing **references + permitted summary only** (`report_reference`, rubric aggregate scores) — full transcripts and rubric internals stay in PyInterviewBot. Auth: PyInterviewBot-specific scoped API key.
 
 ## ADR-0004 — Migration discipline
 

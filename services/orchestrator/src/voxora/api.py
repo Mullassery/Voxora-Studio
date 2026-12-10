@@ -29,7 +29,7 @@ from .audio_batches import (
 )
 from .campaign import CampaignEngine, CampaignError
 from .config import Settings, TenantPrincipal
-from .crm import build_crm_adapter, provider_catalog
+from .crm import build_crm_adapter, canonical_provider, provider_catalog
 from .crm.sync import sync_connection
 from .db import Database, ErasedSubject, database_from_settings, iso
 from .longform import RunInFlightError, generate_long_form, retry_long_form
@@ -2509,7 +2509,7 @@ def create_app(
         if call["status"] in {"queued", "dialing", "ringing", "in_progress"}:
             raise ApiError(409, "Call has not finished", "call_in_flight")
         contact = db.get_contact(principal.tenant_id, call["contact_id"])
-        if not contact or contact["provider"] != connection["provider"]:
+        if not contact or canonical_provider(contact["provider"]) != canonical_provider(connection["provider"]):
             raise ApiError(409, "The call's contact did not come from this CRM connection", "contact_not_from_connection")
         adapter = app._adapter_for(connection)  # type: ignore[attr-defined]
         if not adapter.capabilities().call_activity_write:
@@ -2546,9 +2546,11 @@ def create_app(
         return job
 
     # -------------------------------------------------------------- webhooks
-    @app.post("/api/v1/webhooks/squid/{connection_id}")
-    async def squid_webhook(connection_id: str, request: Request) -> JSONResponse:
-        from .crm.webhooks import process_squid_event
+    @app.post("/api/v1/webhooks/squid-crm/{connection_id}")
+    # Pre-rename URL, still registered in existing Squid-CRM webhook configs.
+    @app.post("/api/v1/webhooks/squid/{connection_id}", include_in_schema=False)
+    async def squid_crm_webhook(connection_id: str, request: Request) -> JSONResponse:
+        from .crm.webhooks import process_squid_crm_event
 
         connection = app.state.db.get_connection_unscoped(connection_id)
         if not connection:
@@ -2578,7 +2580,7 @@ def create_app(
         if not is_new:
             return JSONResponse(status_code=200, content={"status": "duplicate"})
         try:
-            outcome = process_squid_event(
+            outcome = process_squid_crm_event(
                 app.state.db,
                 adapter,
                 connection["tenant_id"],

@@ -1,4 +1,4 @@
-"""Contract tests for the verified Squid CRM adapter using a scripted transport."""
+"""Contract tests for the verified Squid-CRM adapter using a scripted transport."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 
 from voxora.crm.base import CrmError
 from voxora.crm.http import HttpResponse
-from voxora.crm.squid import SquidCrmAdapter
+from voxora.crm.squid_crm import SquidCrmAdapter
 
 PEOPLE = [
     {
@@ -143,7 +143,7 @@ def test_list_contacts_maps_verified_person_shape() -> None:
     assert ada.phone == "+15551230001"
     assert (ada.first_name, ada.last_name) == ("Ada", "Lovelace")
     assert ada.email == "ada@example.com"
-    assert ada.consent_state == "unknown"  # Squid has no consent object
+    assert ada.consent_state == "unknown"  # Squid-CRM has no consent object
     grace = contacts[PEOPLE[1]["id"]]
     assert grace.phone == "+447900123456"
 
@@ -214,7 +214,7 @@ def test_call_activity_is_a_note_on_the_person() -> None:
             "phone": "+15551230000",
         },
     )
-    assert result == {"provider": "squid", "noteId": "note-1", "noteTargetId": "target-1"}
+    assert result == {"provider": "squid-crm", "noteId": "note-1", "noteTargetId": "target-1"}
     note, target = transport.requests
     assert note["url"] == f"{BASE}/rest/notes"
     assert note["headers"]["Idempotency-Key"] == "voxora-call-note:call-42"
@@ -232,3 +232,13 @@ def test_call_activity_requires_call_id() -> None:
 
     with pytest.raises(CrmError):
         adapter().create_call_activity("person-1", {"status": "completed"})
+
+
+def test_pre_rename_provider_id_still_resolves():
+    from voxora.crm import canonical_provider
+    from voxora.models import CrmConnectionCreate
+
+    assert canonical_provider("squid") == "squid-crm"
+    assert canonical_provider("squid-crm") == "squid-crm"
+    conn = CrmConnectionCreate(provider="squid", name="x", base_url="https://crm.example", api_key="k" * 8)
+    assert conn.provider == "squid-crm"

@@ -2,7 +2,7 @@
 
 Consent/suppression enrichment is capability-driven: adapters that declare
 ``consent_read``/``suppression_read`` have those attributes pulled per record
-during sync; adapters without the capability (e.g. Squid, which has no consent
+during sync; adapters without the capability (e.g. Squid-CRM, which has no consent
 or suppression objects — verified against the client source) are skipped, and
 attempting to call the unsupported read raises ``NotSupportedError`` honestly.
 
