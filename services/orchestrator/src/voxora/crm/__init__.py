@@ -8,7 +8,6 @@ from ..security import SecretBox
 from .leadconnector import LeadConnectorCrmAdapter
 from .squid_crm import SquidCrmAdapter
 
-
 # Provider ids that were renamed; rows saved before a rename keep the old id.
 _PROVIDER_ALIASES = {"squid": "squid-crm"}
 
@@ -28,8 +27,8 @@ def provider_catalog() -> list:
             "capabilities": SquidCrmAdapter.capabilities().as_dict(),
             "notes": [
                 "Connection tests use GET /rest/people?limit=1 because /rest/me rejects API keys.",
-                "Squid has no consent, suppression, or call-activity object; those capabilities are disabled.",
-                "Webhook signatures use x-squid-signature: sha256=<HMAC-SHA256(raw body)>.",
+                "Squid-CRM has no consent, suppression, or call-activity object; those capabilities are disabled.",
+                "Webhook signatures use x-squid-crm-signature: sha256=<HMAC-SHA256(raw body)>.",
             ],
         },
         {

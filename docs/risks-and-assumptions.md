@@ -30,4 +30,4 @@
 2. Is a consent object required in M2's second CRM, or is "consent managed in Voxora only" the supported story for CRMs that lack it?
 3. Retention: how long do call events/transcripts persist before pruning? Current schema retains everything indefinitely.
 4. Should `dry_run` be a per-campaign blast radius guard (e.g. hard cap of e.g. 20 recipients) until live calling exists?
-5. Does the Squid-CRM webhook payload ever omit `x-squid-signature` deliberately (e.g. internal replay)? Current code rejects unsigned events — confirm that's intended.
+5. Does the Squid-CRM webhook payload ever omit `x-squid-crm-signature` deliberately (e.g. internal replay)? Current code rejects unsigned events — confirm that's intended.

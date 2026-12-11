@@ -106,9 +106,9 @@ contracts from `Squid-CRM` (commit `015a2e8`):
 - API key auth as `Authorization: Bearer api_…`.
 - `/rest/me` rejects API keys (403), so connection tests use
   `GET /rest/people?limit=1`.
-- Webhooks signed `x-squid-signature: sha256=<HMAC-SHA256(raw body)>` on the
-  raw bytes, plus `x-squid-event`, `x-squid-event-id`,
-  `x-squid-schema-version`, `x-squid-attempt` headers; verified + deduped by
+- Webhooks signed `x-squid-crm-signature: sha256=<HMAC-SHA256(raw body)>` on the
+  raw bytes, plus `x-squid-crm-event`, `x-squid-crm-event-id`,
+  `x-squid-crm-schema-version`, `x-squid-crm-attempt` headers; verified + deduped by
   event id before processing.
 - Person fields map `.name.firstName/.lastName`, `.emails.primaryEmail`,
   `.phones.primaryPhoneNumber/primaryPhoneCallingCode`.

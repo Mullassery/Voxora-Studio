@@ -34,7 +34,7 @@ Facts that shape the audience contract (paths verified in repo):
 | Webhooks | Mature: HMAC-SHA256 signing, durable delivery + retry + replay (`core/0009/0012/0013_*.sql`, `crates/squid-crm-api/src/rest.rs:2900-2963`) — the transport for audience events |
 | Machine auth | Workspace API keys (`core.api_keys`, SHA-256 hash; `generateApiKeyToken` GraphQL) + JWT bearer → Voxora/PyInterviewBot will each use their own scoped key |
 | Two filter engines | `FilterExpr`→SQL (persons/opportunity/task/note) vs in-memory `FilterNode` (`crates/squid-crm-api/src/filtering.rs`, companies) — audience queries go through the SQL engine only |
-| Python client | `python/src/squid_crm/SquidClient` (http helpers, graphql, list/create person) — thin; audience methods will be added here |
+| Python client | `python/src/squid_crm/SquidCrmClient` (http helpers, graphql, list/create person) — thin; audience methods will be added here |
 | Tests | `cargo test --workspace`; integration DB via `TEST_DATABASE_URL`; clippy `-D warnings` |
 
 Planned Squid-side work (Phase 5): **`audience` entity** = named, persisted `FilterExpr` + snapshot counter; `POST/GET /api/v1/audiences`, `POST /api/v1/audiences/{id}/exports` (JSON/CSV rendering of a fresh keyset materialization, audience_version stamped), person-audience membership via the SAME compile path (`compile_filter`) so segments can never diverge from the query engine. No consent columns invented — eligibility travels as metadata + external consent references.

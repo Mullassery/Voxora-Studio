@@ -17,7 +17,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from ..security import parse_squid_webhook
+from ..security import parse_squid_crm_webhook
 from .base import (
     CanonicalContact,
     ConnectionTest,
@@ -252,12 +252,17 @@ class SquidCrmAdapter(CrmAdapter):
         self, raw_body: bytes, headers: Dict[str, str], secret: str
     ) -> WebhookVerification:
         lowered = {key.lower(): value for key, value in headers.items()}
-        verified = parse_squid_webhook(
+
+        def header(name: str) -> Optional[str]:
+            # x-squid-* is sent by servers that predate the Squid-CRM rename.
+            return lowered.get(f"x-squid-crm-{name}") or lowered.get(f"x-squid-{name}")
+
+        verified = parse_squid_crm_webhook(
             secret,
             raw_body,
-            lowered.get("x-squid-signature"),
-            lowered.get("x-squid-event-id"),
-            lowered.get("x-squid-event"),
+            header("signature"),
+            header("event-id"),
+            header("event"),
         )
         return WebhookVerification(
             ok=verified.ok,

@@ -13,3 +13,5 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/api/v1/webhooks/squid/…` URL still accepts deliveries), and module
   `voxora.crm.squid_crm`. Comments and docs point at Squid-CRM's renamed
   crates (`squid-crm-*`).
+- Squid-CRM webhooks are verified from `x-squid-crm-*` headers; the older
+  `x-squid-*` names are still accepted.

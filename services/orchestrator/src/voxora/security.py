@@ -75,15 +75,15 @@ class SecretBox:
             raise ValueError("Unable to decrypt stored secret; check VOXORA_SECRET_KEY") from error
 
 
-def squid_signature(secret: str, raw_body: bytes) -> str:
+def squid_crm_signature(secret: str, raw_body: bytes) -> str:
     digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return f"sha256={digest}"
 
 
-def verify_squid_signature(secret: str, raw_body: bytes, header: Optional[str]) -> bool:
+def verify_squid_crm_signature(secret: str, raw_body: bytes, header: Optional[str]) -> bool:
     if not header:
         return False
-    return safe_equal(squid_signature(secret, raw_body), header)
+    return safe_equal(squid_crm_signature(secret, raw_body), header)
 
 
 @dataclass(frozen=True)
@@ -95,14 +95,14 @@ class VerifiedWebhook:
     reason: Optional[str] = None
 
 
-def parse_squid_webhook(
+def parse_squid_crm_webhook(
     secret: str,
     raw_body: bytes,
     signature: Optional[str],
     event_id: Optional[str],
     event_type: Optional[str],
 ) -> VerifiedWebhook:
-    if not verify_squid_signature(secret, raw_body, signature):
+    if not verify_squid_crm_signature(secret, raw_body, signature):
         return VerifiedWebhook(False, event_id, event_type, None, "invalid_signature")
     try:
         payload = json.loads(raw_body.decode("utf-8"))

@@ -1,7 +1,7 @@
 """Replay harness: duplicate and out-of-order webhook delivery semantics.
 
 Squid-CRM's delivery contract (verified against the client source): events carry a
-unique ``x-squid-event-id`` and are signed with HMAC-SHA256 over the raw body.
+unique ``x-squid-crm-event-id`` and are signed with HMAC-SHA256 over the raw body.
 This harness pins the semantics the orchestrator guarantees:
 
 - replays of the same event id are no-ops that never re-apply data,
@@ -66,11 +66,11 @@ def _delivery(payload: dict, event_id: str, event_type: str = "person.upserted")
     raw = json.dumps(payload).encode("utf-8")
     return raw, {
         "Content-Type": "application/json",
-        "x-squid-signature": _sign(raw),
-        "x-squid-event": event_type,
-        "x-squid-event-id": event_id,
-        "x-squid-schema-version": "1",
-        "x-squid-attempt": "1",
+        "x-squid-crm-signature": _sign(raw),
+        "x-squid-crm-event": event_type,
+        "x-squid-crm-event-id": event_id,
+        "x-squid-crm-schema-version": "1",
+        "x-squid-crm-attempt": "1",
     }
 
 
@@ -106,10 +106,10 @@ def test_replayed_upsert_does_not_resurrect_revoked_contact(client) -> None:
     del_raw = json.dumps(deleted_payload).encode("utf-8")
     del_headers = {
         "Content-Type": "application/json",
-        "x-squid-signature": _sign(del_raw),
-        "x-squid-event": "person.deleted",
-        "x-squid-event-id": "evt-del-gone",
-        "x-squid-schema-version": "1",
+        "x-squid-crm-signature": _sign(del_raw),
+        "x-squid-crm-event": "person.deleted",
+        "x-squid-crm-event-id": "evt-del-gone",
+        "x-squid-crm-schema-version": "1",
     }
     result = _post(client, connection_id, del_raw, del_headers)
     assert result.json()["status"] == "revoked"
@@ -162,5 +162,15 @@ def test_pre_rename_webhook_url_still_delivers(client) -> None:
     connection_id = _create_connection(client)
     raw, headers = _delivery(_person_payload("p-9", "Lin", "+15551230009"), "evt-legacy")
     response = client.post(f"/api/v1/webhooks/squid/{connection_id}", content=raw, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "upserted"
+
+
+def test_pre_rename_webhook_headers_are_accepted(client) -> None:
+    connection_id = _create_connection(client)
+    raw, headers = _delivery(_person_payload("p-10", "Mo", "+15551230010"), "evt-old-headers")
+    old = {key.replace("x-squid-crm-", "x-squid-"): value for key, value in headers.items()}
+    assert "x-squid-signature" in old
+    response = _post(client, connection_id, raw, old)
     assert response.status_code == 200
     assert response.json()["status"] == "upserted"
