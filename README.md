@@ -1,12 +1,21 @@
 # Voxora Studio
 
-[![CI](https://github.com/Mullassery/Voxora-Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Mullassery/Voxora-Studio/actions/workflows/ci.yml)
-[![PyPI - orchestrator](https://img.shields.io/pypi/v/voxora-orchestrator.svg)](https://pypi.org/project/voxora-orchestrator/)
-[![PyPI - AI runtime](https://img.shields.io/pypi/v/voxora-ai-runtime.svg)](https://pypi.org/project/voxora-ai-runtime/)
-[![PyPI - voice runtime](https://img.shields.io/pypi/v/voxora-voice-runtime.svg)](https://pypi.org/project/voxora-voice-runtime/)
-[![Python](https://img.shields.io/pypi/pyversions/voxora-orchestrator.svg)](https://pypi.org/project/voxora-orchestrator/)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
+<!-- badges:start -->
+[![PyPI Version](https://img.shields.io/pypi/v/voxora-orchestrator?logo=pypi&logoColor=white)](https://pypi.org/project/voxora-orchestrator/)
+[![PyPI Downloads](https://img.shields.io/pypi/dm/voxora-orchestrator?label=downloads%2Fmonth&logo=pypi&logoColor=white)](https://pypistats.org/packages/voxora-orchestrator)
+[![Python Versions](https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white)](https://pypi.org/project/voxora-orchestrator/)
+[![PyPI voxora-ai-runtime](https://img.shields.io/pypi/v/voxora-ai-runtime?logo=pypi&logoColor=white&label=voxora-ai-runtime)](https://pypi.org/project/voxora-ai-runtime/)
+[![PyPI voxora-voice-runtime](https://img.shields.io/pypi/v/voxora-voice-runtime?logo=pypi&logoColor=white&label=voxora-voice-runtime)](https://pypi.org/project/voxora-voice-runtime/)
+[![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Mullassery/Voxora-Studio#license)
+
+[![CI](https://github.com/Mullassery/Voxora-Studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mullassery/Voxora-Studio/actions/workflows/ci.yml)
 [![Rust](https://img.shields.io/badge/rust-stable-orange.svg)](https://www.rust-lang.org/)
+
+[![GitHub Stars](https://img.shields.io/github/stars/Mullassery/Voxora-Studio?style=social)](https://github.com/Mullassery/Voxora-Studio/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/Mullassery/Voxora-Studio?style=social)](https://github.com/Mullassery/Voxora-Studio/forks)
+[![Last Commit](https://img.shields.io/github/last-commit/Mullassery/Voxora-Studio)](https://github.com/Mullassery/Voxora-Studio/commits/main)
+[![Open Issues](https://img.shields.io/github/issues/Mullassery/Voxora-Studio)](https://github.com/Mullassery/Voxora-Studio/issues)
+<!-- badges:end -->
 
 Open-source AI voice telephony and outbound campaign platform: a FastAPI control plane for consented calling, a deterministic Rust voice bridge (PyO3), a Squid-CRM adapter, an audio generation studio, and an operator console.
 
