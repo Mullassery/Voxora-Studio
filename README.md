@@ -69,6 +69,21 @@ Current release line: **0.2.0** (pre-1.0).
 
 The authoritative detail is in [docs/implementation-audit.md](docs/implementation-audit.md); the remaining roadmap is in [docs/roadmap.md](docs/roadmap.md).
 
+## What is tested
+
+**Well**: automated tests run the real code, including failures, against the real database or service it needs. **Partly**: only some paths are tested, or a local stand-in replaces the outside service. **No**: no automated test runs it. Try anything not marked **Well** with your own setup before you rely on it.
+
+| Area | Tested | How | Not tested |
+|---|---|---|---|
+| Campaigns, consent, blocked numbers, calling hours | **Well** | 559 Python tests with real PostgreSQL and SQLite | No known gap |
+| Erasure and retention | **Well** | Python tests with real PostgreSQL | No known gap |
+| Taking turns in a conversation | **Partly** | 134 Rust tests with made-up speech | Real calls |
+| Twilio, Amazon Connect, Squid-CRM | **Partly** | Stand-ins | Real accounts and calls |
+| Agent and audio | **Partly** | A practice model | Real models and voices |
+| Operator console | **No** | It is only built | In a browser |
+
+Last checked: 2026-12-23.
+
 ## Installation
 
 Requires Python 3.9+. Published releases are `voxora-orchestrator` 0.2.1, `voxora-ai-runtime` 0.2.0, and the simulation-only `voxora-voice-runtime` 0.1.0; the Rust bridge can also be built from source with a Rust toolchain. Node.js is needed only for the console.
