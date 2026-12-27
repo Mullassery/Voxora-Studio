@@ -4,5 +4,7 @@ members = ["crates/voice-runtime"]
 
 [workspace.package]
 version = "0.1.0"
+authors = ["Georgi Mammen Mullassery <mullassery@gmail.com>"]
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/Mullassery/Voxora-Studio"

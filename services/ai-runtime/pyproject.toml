@@ -4,10 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voxora-ai-runtime"
-version = "0.3.0"
+authors = [{ name = "Georgi Mammen Mullassery", email = "mullassery@gmail.com" }]
+version = "0.3.1"
 description = "Deterministic mock AI agent runtime contract for Voxora Studio"
 requires-python = ">=3.9"
 dependencies = ["httpx>=0.27.2", "typing-extensions>=4.12.2"]
+
+[project.urls]
+Homepage = "https://github.com/Mullassery/Voxora-Studio"
+Repository = "https://github.com/Mullassery/Voxora-Studio"
+Issues = "https://github.com/Mullassery/Voxora-Studio/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "httpx>=0.27.2"]

@@ -22,6 +22,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voxora-studio"
+authors = [{ name = "Georgi Mammen Mullassery", email = "mullassery@gmail.com" }]
 version = "0.1.0"
 description = "Voxora Studio monorepo (orchestrator + AI runtime + voice runtime extension)"
 requires-python = ">=3.9"
@@ -34,6 +35,11 @@ dependencies = [
   "voxora-ai-runtime",
 ]
 readme = "README.md"
+
+[project.urls]
+Homepage = "https://github.com/Mullassery/Voxora-Studio"
+Repository = "https://github.com/Mullassery/Voxora-Studio"
+Issues = "https://github.com/Mullassery/Voxora-Studio/issues"
 
 [tool.setuptools]
 packages = []

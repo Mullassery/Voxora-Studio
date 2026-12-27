@@ -1,5 +1,11 @@
 {
   "name": "voxora-console",
+  "author": "Georgi Mammen Mullassery <mullassery@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mullassery/Voxora-Studio.git",
+    "directory": "apps/console"
+  },
   "private": true,
   "version": "0.1.0",
   "type": "module",
