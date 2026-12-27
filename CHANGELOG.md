@@ -5,6 +5,14 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [orchestrator 0.7.1 / ai-runtime 0.3.1 / voice-runtime 0.2.1] - 2026-12-27
+
+### Changed
+
+- Package metadata names Georgi Mammen Mullassery as author and links to the
+  GitHub repository.
+
+
 ## [orchestrator 0.7.0 / ai-runtime 0.3.0 / voice-runtime 0.2.0] - 2026-12-14
 
 ### Changed
