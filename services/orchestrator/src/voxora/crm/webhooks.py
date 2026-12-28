@@ -25,10 +25,12 @@ def process_squid_crm_event(
     except Exception as error:  # noqa: BLE001 - malformed provider payload is data
         return {"status": "failed", "reason": str(error)}
     if operation in {"deleted", "soft_deleted", "destroyed"}:
-        db.revoke_contact_by_external(
+        db.record_crm_deletion(
             tenant_id, adapter.provider, contact.external_id, f"deleted in Squid-CRM ({event_type})"
         )
         return {"status": "revoked", "externalId": contact.external_id}
+    if operation == "restored":
+        db.clear_crm_deletion(tenant_id, adapter.provider, contact.external_id)
     values = contact.as_values()
     if not values.get("phone"):
         return {"status": "ignored", "reason": "missing_phone", "externalId": contact.external_id}
@@ -38,7 +40,7 @@ def process_squid_crm_event(
         values["phone"] = normalize_phone(values["phone"])
     except ValueError as error:
         return {"status": "ignored", "reason": str(error), "externalId": contact.external_id}
-    from ..db import ErasedSubject
+    from ..db import DeletedInCrm, ErasedSubject
 
     try:
         db.upsert_contact(
@@ -50,6 +52,9 @@ def process_squid_crm_event(
         )
     except ErasedSubject:
         return {"status": "ignored", "reason": "erased_subject", "externalId": contact.external_id}
+    except DeletedInCrm:
+        # An update that arrives after the deletion does not undo it.
+        return {"status": "ignored", "reason": "deleted_in_crm", "externalId": contact.external_id}
     return {
         "status": "upserted",
         "externalId": contact.external_id,

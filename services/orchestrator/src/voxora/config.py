@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 # Carrier adapters that can place real calls; everything else is simulation.
 LIVE_TELEPHONY_PROVIDERS = frozenset({"twilio", "amazon-connect"})
@@ -32,6 +33,16 @@ def _int(value: Optional[str], default: int) -> int:
         return int(value)
     except ValueError:
         return default
+
+
+def _window(value: Optional[str]) -> Optional[Tuple[str, str]]:
+    """``09:00-20:00``. A typo must fail: ignoring it would allow night calls."""
+    if value is None or not value.strip():
+        return None
+    match = re.fullmatch(r"((?:[01]\d|2[0-3]):[0-5]\d)-((?:[01]\d|2[0-3]):[0-5]\d)", value.strip())
+    if not match:
+        raise ValueError("VOXORA_SESSION_CALLING_WINDOW must be HH:MM-HH:MM, e.g. 09:00-20:00")
+    return match.group(1), match.group(2)
 
 
 def _float(value: Optional[str], default: float) -> float:
@@ -92,6 +103,9 @@ class Settings:
     seed_demo: bool = True
     worker_enabled: bool = True
     worker_poll_seconds: float = 0.5
+    # (start, end) as HH:MM in the contact's timezone; None = no hours for
+    # single calls (campaigns set their own).
+    session_calling_window: Optional[Tuple[str, str]] = None
     simulated_call_delay_seconds: float = 0.35
     worker_threads: int = 4
     global_concurrency: int = 5
@@ -197,6 +211,7 @@ class Settings:
             seed_demo=_bool(os.getenv("VOXORA_SEED_DEMO"), True),
             worker_enabled=_bool(os.getenv("VOXORA_WORKER_ENABLED"), True),
             worker_poll_seconds=_float(os.getenv("VOXORA_WORKER_POLL_SECONDS"), 0.5),
+            session_calling_window=_window(os.getenv("VOXORA_SESSION_CALLING_WINDOW")),
             simulated_call_delay_seconds=_float(
                 os.getenv("VOXORA_SIMULATED_CALL_DELAY_SECONDS"), 0.35
             ),

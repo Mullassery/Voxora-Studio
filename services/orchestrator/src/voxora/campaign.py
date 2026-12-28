@@ -13,12 +13,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
+from .config import LIVE_TELEPHONY_PROVIDERS
 from .db import Database, iso
 from .eligibility import evaluate, next_backoff, summarize
 from .telephony.base import CallRequest, TelephonyAdapter
 
 logger = logging.getLogger(__name__)
-_SKIP_CODES = {"contact_suppressed", "suppression_list", "consent_required", "missing_phone", "invalid_timezone"}
+_SKIP_CODES = {"contact_suppressed", "deleted_in_crm", "suppression_list", "consent_required", "missing_phone", "invalid_timezone"}
 
 
 class CampaignError(RuntimeError):
@@ -177,7 +178,12 @@ class CampaignEngine:
             return
 
         now = self._clock()
-        self.db.update_call(tenant_id, call_id, target="dialing", started_at=iso(now))
+        # A campaign that is not a dry run is still only practice on a carrier
+        # that cannot place calls. The carrier's result settles it below.
+        practice = bool(campaign["dry_run"]) or adapter.provider not in LIVE_TELEPHONY_PROVIDERS
+        self.db.update_call(
+            tenant_id, call_id, target="dialing", started_at=iso(now), simulated=int(practice)
+        )
         self.db.add_call_event(
             tenant_id, call_id, "dialing", iso(now), {"provider": adapter.provider}
         )
@@ -242,6 +248,7 @@ class CampaignEngine:
                 call_id,
                 provider=result.provider,
                 provider_call_id=result.provider_call_id,
+                simulated=int(bool(campaign["dry_run"] or result.simulated)),
             )
             return
         for stage, duration in result.latency_ms.items():
@@ -252,6 +259,7 @@ class CampaignEngine:
             "provider_call_id": result.provider_call_id,
             "ended_at": result.ended_at,
             "disposition": result.disposition,
+            "simulated": int(bool(campaign["dry_run"] or result.simulated)),
         }
         if result.status == "completed":
             fields.update(
@@ -396,7 +404,7 @@ class CampaignEngine:
                 eligibility_code=decision.code,
             )
         else:
-            status = "suppressed" if decision.code in {"contact_suppressed", "suppression_list"} else "skipped"
+            status = "suppressed" if decision.code in {"contact_suppressed", "deleted_in_crm", "suppression_list"} else "skipped"
             self.db.mark_recipient(
                 tenant_id,
                 item["id"],

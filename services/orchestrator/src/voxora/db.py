@@ -14,9 +14,10 @@ import sqlite3
 import threading
 import uuid
 from contextlib import contextmanager, suppress
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
+from .contact_source import CRM_PROVIDERS, VOICE_SESSION, crm_source
 from .security import new_id
 from .state import (
     CALL_TRANSITIONS,
@@ -514,6 +515,29 @@ CREATE TABLE IF NOT EXISTS erased_subjects (
     PRIMARY KEY (tenant_id, fingerprint)
 );
 
+-- Records deleted in the CRM, as keyed fingerprints of their ids, so a later
+-- audience import cannot bring somebody back to be called.
+CREATE TABLE IF NOT EXISTS crm_deletions (
+    tenant_id TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    deleted_at TEXT NOT NULL,
+    PRIMARY KEY (tenant_id, fingerprint)
+);
+
+-- Finished calls waiting to be told to the CRM (see crm/call_reports.py).
+CREATE TABLE IF NOT EXISTS crm_call_reports (
+    call_id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TEXT NOT NULL,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_crm_call_reports_due ON crm_call_reports(status, next_attempt_at);
+
 CREATE TABLE IF NOT EXISTS dsr_task_log (
     id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL,
@@ -566,11 +590,29 @@ CREATE TABLE IF NOT EXISTS retention_runs (
 """
 
 
+# Suppression reason of a contact whose audience said "do not call".
+AUDIENCE_REFUSAL = "audience_voice_consent_denied"
+_ENDED_CALLS = {"completed", "busy", "no_answer", "canceled", "failed"}
+
+
 class ErasedSubject(ValueError):
     """The phone or email belongs to someone erased by a data-subject request."""
 
     def __init__(self) -> None:
         super().__init__("erased_subject")
+
+
+class DeletedInCrm(ValueError):
+    """The CRM deleted this record, so it is not stored or called again."""
+
+    def __init__(self) -> None:
+        super().__init__("deleted_in_crm")
+
+
+def crm_deletion_fingerprint(tenant_id: str, source: str, external_id: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(f"voxora-crm-deletion:{tenant_id}:{source}:{external_id}".encode()).hexdigest()
 
 
 def erasure_fingerprint(tenant_id: str, kind: str, value: str) -> Optional[str]:
@@ -645,6 +687,7 @@ class Database:
             self._migrate_voice_sessions(connection)
             self._migrate_voice_boost_settings(connection)
             self._migrate_crm_connections(connection)
+        self._backfill_crm_deletions()
 
     @staticmethod
     def _migrate_crm_connections(connection: sqlite3.Connection) -> None:
@@ -701,6 +744,59 @@ class Database:
                 connection.execute(
                     f"ALTER TABLE campaigns ADD COLUMN {column} {definition}"  # noqa: S608 - fixed internal names
                 )
+
+    def _backfill_crm_deletions(self) -> None:
+        """Once per database: apply deletions received before audience contacts
+        were matched to their CRM, and make refusals still in force lasting.
+        The marker row makes it run only once."""
+        marker = ("", "backfill-v1")
+        with self._read() as connection:
+            if connection.execute(
+                "SELECT 1 FROM crm_deletions WHERE tenant_id=? AND fingerprint=?", marker
+            ).fetchone():
+                return
+            events = connection.execute(
+                "SELECT w.tenant_id, w.event_type, w.payload, c.provider FROM webhook_events w"
+                " JOIN crm_connections c ON c.id=w.connection_id WHERE w.event_type IN"
+                " ('person.deleted','person.soft_deleted','person.destroyed','person.restored')"
+                " ORDER BY w.received_at"
+            ).fetchall()
+            # Webhook payloads may have been cleaned up; the revoked contact stays.
+            revoked = connection.execute(
+                "SELECT tenant_id, provider, external_id, suppression_reason FROM contacts"
+                " WHERE suppressed=1 AND suppression_reason LIKE ?",
+                ("deleted in Squid-CRM%",),
+            ).fetchall()
+        gone: Dict[Tuple[str, str, str], str] = {}
+        for row in revoked:
+            source = crm_source(row["provider"])
+            if source:
+                gone[(row["tenant_id"], source, row["external_id"])] = row["suppression_reason"]
+        for row in events:
+            source = crm_source(row["provider"])
+            try:
+                external_id = str(json.loads(row["payload"])["data"]["id"]).strip()
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not source or not external_id:
+                continue
+            key = (row["tenant_id"], source, external_id)
+            if row["event_type"] == "person.restored":
+                gone.pop(key, None)
+            else:
+                gone[key] = f"deleted in Squid-CRM ({row['event_type']})"
+        for (tenant_id, source, external_id), reason in gone.items():
+            self.record_crm_deletion(tenant_id, source, external_id, reason)
+        with self._write() as connection:
+            connection.execute(
+                "UPDATE contacts SET consent_state='denied' WHERE suppressed=1 AND suppression_reason=?",
+                (AUDIENCE_REFUSAL,),
+            )
+            connection.execute(
+                "INSERT INTO crm_deletions (tenant_id, fingerprint, reason, deleted_at) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT(tenant_id, fingerprint) DO NOTHING",
+                (*marker, "applied", iso()),
+            )
 
     def ping(self) -> bool:
         with self._read() as connection:
@@ -1249,6 +1345,8 @@ class Database:
         contact_id = new_id("contact")
         if self.is_erased(tenant_id, phone=values.get("phone", ""), email=values.get("email", "")):
             raise ErasedSubject()
+        if self.is_deleted_in_crm(tenant_id, provider, external_id):
+            raise DeletedInCrm()
         with self._write() as connection:
             connection.execute(
                 "INSERT INTO contacts (id, tenant_id, provider, external_id, first_name, last_name,"
@@ -1344,10 +1442,27 @@ class Database:
         with self._write() as connection:
             connection.execute(
                 "UPDATE contacts SET consent_state=?, consent_source=?, consent_updated_at=?,"
-                " suppressed=CASE WHEN ?='revoked' THEN 1 ELSE suppressed END,"
-                " suppression_reason=CASE WHEN ?='revoked' THEN ? ELSE suppression_reason END,"
+                # New consent ends an audience refusal; other suppressions stay.
+                " suppressed=CASE WHEN ?='revoked' THEN 1"
+                " WHEN ?='granted' AND suppression_reason=? THEN 0 ELSE suppressed END,"
+                " suppression_reason=CASE WHEN ?='revoked' THEN ?"
+                " WHEN ?='granted' AND suppression_reason=? THEN NULL ELSE suppression_reason END,"
                 " updated_at=? WHERE tenant_id=? AND id=?",
-                (state, source, iso(), state, state, source, iso(), tenant_id, contact_id),
+                (
+                    state,
+                    source,
+                    iso(),
+                    state,
+                    state,
+                    AUDIENCE_REFUSAL,
+                    state,
+                    source,
+                    state,
+                    AUDIENCE_REFUSAL,
+                    iso(),
+                    tenant_id,
+                    contact_id,
+                ),
             )
             row = connection.execute(
                 "SELECT * FROM contacts WHERE tenant_id=? AND id=?", (tenant_id, contact_id)
@@ -1425,21 +1540,145 @@ class Database:
             ).fetchone()
         return self._decode(row) if row else None
 
-    def revoke_contact_by_external(
+    def record_crm_deletion(
         self, tenant_id: str, provider: str, external_id: str, reason: str
-    ) -> Optional[Dict[str, Any]]:
+    ) -> List[str]:
+        """Block a record the CRM deleted: every contact with its id, whether
+        it came by sync, audience or voice session, now and in later imports.
+        Returns the ids of the contacts blocked."""
+        source = crm_source(provider)
+        if source is None or not external_id:
+            return []
+        now = iso()
         with self._write() as connection:
             connection.execute(
-                "UPDATE contacts SET consent_state='revoked', suppressed=1, suppression_reason=?,"
-                " consent_source=?, consent_updated_at=?, updated_at=?"
-                " WHERE tenant_id=? AND provider=? AND external_id=?",
-                (reason, provider, iso(), iso(), tenant_id, provider, external_id),
+                "INSERT INTO crm_deletions (tenant_id, fingerprint, reason, deleted_at) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT(tenant_id, fingerprint) DO NOTHING",
+                (tenant_id, crm_deletion_fingerprint(tenant_id, source, external_id), reason, now),
             )
+            rows = connection.execute(
+                "SELECT id, provider FROM contacts WHERE tenant_id=? AND external_id=?",
+                (tenant_id, external_id),
+            ).fetchall()
+            blocked = [
+                row["id"] for row in rows if row["provider"] == VOICE_SESSION or crm_source(row["provider"]) == source
+            ]
+            for contact_id in blocked:
+                connection.execute(
+                    "UPDATE contacts SET consent_state='revoked', suppressed=1, suppression_reason=?,"
+                    " consent_source=?, consent_updated_at=?, updated_at=? WHERE tenant_id=? AND id=?",
+                    (reason, source, now, now, tenant_id, contact_id),
+                )
+        return blocked
+
+    def clear_crm_deletion(self, tenant_id: str, provider: str, external_id: str) -> None:
+        """The CRM restored the record. It may be stored again; consent does
+        not come back with it, so it is not called until consent is recorded."""
+        source = crm_source(provider)
+        if source is None:
+            return
+        with self._write() as connection:
+            connection.execute(
+                "DELETE FROM crm_deletions WHERE tenant_id=? AND fingerprint=?",
+                (tenant_id, crm_deletion_fingerprint(tenant_id, source, external_id)),
+            )
+
+    def is_deleted_in_crm(self, tenant_id: str, provider: str, external_id: str) -> bool:
+        source = crm_source(provider)
+        sources = CRM_PROVIDERS if provider == VOICE_SESSION else ((source,) if source else ())
+        if not sources or not external_id:
+            return False
+        prints = [crm_deletion_fingerprint(tenant_id, item, external_id) for item in sources]
+        marks = ",".join("?" for _ in prints)
+        with self._read() as connection:
             row = connection.execute(
-                "SELECT * FROM contacts WHERE tenant_id=? AND provider=? AND external_id=?",
-                (tenant_id, provider, external_id),
+                f"SELECT 1 FROM crm_deletions WHERE tenant_id=? AND fingerprint IN ({marks}) LIMIT 1",
+                (tenant_id, *prints),
             ).fetchone()
-        return self._decode(row) if row else None
+        return row is not None
+
+    def contact_crm_source(self, contact: Dict[str, Any]) -> Optional[str]:
+        """The CRM that knows this contact's external id, or None. A voice
+        session's contact counts when the CRM's own contact has the same id."""
+        if contact["provider"] != VOICE_SESSION:
+            return crm_source(contact["provider"])
+        with self._read() as connection:
+            rows = connection.execute(
+                "SELECT provider FROM contacts WHERE tenant_id=? AND external_id=?",
+                (contact["tenant_id"], contact["external_id"]),
+            ).fetchall()
+        found = {crm_source(row["provider"]) for row in rows} - {None}
+        return found.pop() if len(found) == 1 else None
+
+    # ------------------------------------------------------- CRM call reports
+    @staticmethod
+    def _queue_crm_report(connection: Any, call_id: str) -> None:
+        """Queue a finished call for the CRM, in the transaction that ends it.
+        Practice calls, calls that were never dialled and tenants without a
+        CRM have nothing to report."""
+        now = iso()
+        connection.execute(
+            "INSERT INTO crm_call_reports (call_id, tenant_id, next_attempt_at, created_at, updated_at)"
+            " SELECT id, tenant_id, ?, ?, ? FROM calls WHERE id=? AND simulated=0 AND started_at IS NOT NULL"
+            " AND EXISTS (SELECT 1 FROM crm_connections WHERE crm_connections.tenant_id=calls.tenant_id)"
+            " ON CONFLICT(call_id) DO NOTHING",
+            (now, now, now, call_id),
+        )
+
+    def claim_crm_report(self) -> Optional[Dict[str, Any]]:
+        """Take the oldest due report. The claim is a lease: if the process
+        dies while sending, the report is due again after it."""
+        now = utcnow()
+        lease = iso(now + timedelta(minutes=5))
+        with self._write() as connection:
+            row = connection.execute(
+                "SELECT * FROM crm_call_reports WHERE status='pending' AND next_attempt_at<=?"
+                " ORDER BY next_attempt_at LIMIT 1" + self._claim_row_lock(),
+                (iso(now),),
+            ).fetchone()
+            if row is None:
+                return None
+            connection.execute(
+                "UPDATE crm_call_reports SET attempts=attempts+1, next_attempt_at=?, updated_at=? WHERE call_id=?",
+                (lease, iso(now), row["call_id"]),
+            )
+        report = dict(row)
+        report["attempts"] = int(report["attempts"]) + 1
+        return report
+
+    def finish_crm_report(self, call_id: str, status: str, error: Optional[str], attempts: int) -> None:
+        """Record the outcome; ``pending`` tries again, up to an hour later."""
+        now = utcnow()
+        delay = min(30 * 2 ** min(max(0, attempts - 1), 10), 3600)
+        with self._write() as connection:
+            connection.execute(
+                "UPDATE crm_call_reports SET status=?, last_error=?, next_attempt_at=?, updated_at=? WHERE call_id=?",
+                (status, (error or "")[:300] or None, iso(now + timedelta(seconds=delay)), iso(now), call_id),
+            )
+
+    def get_crm_report(self, tenant_id: str, call_id: str) -> Optional[Dict[str, Any]]:
+        with self._read() as connection:
+            row = connection.execute(
+                "SELECT status, attempts, last_error, updated_at FROM crm_call_reports"
+                " WHERE tenant_id=? AND call_id=?",
+                (tenant_id, call_id),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def consent_block_for_phone(self, tenant_id: str, phone: str, now: datetime) -> Optional[Tuple[str, str]]:
+        """The first consent record held for this number, under any contact,
+        that does not permit a call now. The strictest answer wins."""
+        from .consent_records import dial_check
+
+        with self._read() as connection:
+            rows = connection.execute(
+                "SELECT id FROM contacts WHERE tenant_id=? AND phone=?", (tenant_id, phone)
+            ).fetchall()
+        for row in rows:
+            block = dial_check(self, tenant_id, row["id"], now)
+            if block is not None:
+                return block
+        return None
 
     # ------------------------------------------------------------- suppression
     def add_suppression(self, tenant_id: str, phone: str, reason: str) -> Dict[str, Any]:
@@ -2131,11 +2370,17 @@ class Database:
                 " WHERE campaign_id=? AND status IN ('pending','queued','dialing')",
                 (now, campaign_id),
             )
+            ending = connection.execute(
+                "SELECT id FROM calls WHERE campaign_id=? AND status IN ('queued','dialing','ringing','in_progress')",
+                (campaign_id,),
+            ).fetchall()
             connection.execute(
                 "UPDATE calls SET status='canceled', ended_at=?, updated_at=?"
                 " WHERE campaign_id=? AND status IN ('queued','dialing','ringing','in_progress')",
                 (now, now, campaign_id),
             )
+            for row in ending:
+                self._queue_crm_report(connection, row["id"])
             connection.execute(
                 "UPDATE campaigns SET status='canceled', updated_at=? WHERE tenant_id=? AND id=?",
                 (now, tenant_id, campaign_id),
@@ -2163,6 +2408,7 @@ class Database:
                     " WHERE id=?",
                     (now, now, call["id"]),
                 )
+                self._queue_crm_report(connection, call["id"])
                 connection.execute(
                     "INSERT INTO call_events (id, tenant_id, call_id, event_type, at, data)"
                     " VALUES (?, ?, ?, 'failed', ?, ?)",
@@ -2188,7 +2434,7 @@ class Database:
                         )
                     else:
                         connection.execute(
-                            "UPDATE campaign_recipients SET status='failed', last_error=?, updated_at=?",
+                            "UPDATE campaign_recipients SET status='failed', last_error=?, updated_at=? WHERE id=?",
                             ("Recovered after worker restart", now, recipient["id"]),
                         )
                 # Voice-session calls: the session row must follow the call
@@ -2407,6 +2653,7 @@ class Database:
             "disposition",
             "error_code",
             "error_message",
+            "simulated",
             "status",
         }
         with self._write() as connection:
@@ -2426,6 +2673,8 @@ class Database:
             connection.execute(
                 f"UPDATE calls SET {setters}, updated_at=? WHERE tenant_id=? AND id=?", params
             )
+            if fields.get("status") in _ENDED_CALLS:
+                self._queue_crm_report(connection, call_id)
         return self.get_call(tenant_id, call_id)
 
     def add_call_event(
@@ -2523,6 +2772,7 @@ class Database:
         call["campaign"] = self._decode(campaign) if campaign else None
         call["events"] = [self._decode(row) for row in events]
         call["latency"] = [self._decode(row) for row in latency]
+        call["crm_report"] = self.get_crm_report(tenant_id, call_id)
         return call
 
     def latency_summary(self, tenant_id: str, simulated: Optional[bool] = None) -> Dict[str, Any]:

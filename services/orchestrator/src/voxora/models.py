@@ -77,6 +77,8 @@ class VoiceSessionContact(BaseModel):
     external_contact_id: str = Field(min_length=1, max_length=200)
     phone: str
     name: Optional[str] = Field(default=None, max_length=200)
+    # Where the person is, for the calling window. None = as held for the phone.
+    timezone: Optional[str] = Field(default=None, max_length=80)
 
     _phone = field_validator("phone")(normalize_phone)
 
@@ -287,6 +289,23 @@ class VoiceSessionCreate(BaseModel):
     telephony_provider: Optional[str] = Field(
         default=None, pattern=r"^(mock|voice-runtime|twilio|amazon-connect)$"
     )
+    # Hours in which this call may be made, as HH:MM in the contact's timezone.
+    # They narrow the deployment's VOXORA_SESSION_CALLING_WINDOW, never widen it.
+    calling_window_start: Optional[str] = None
+    calling_window_end: Optional[str] = None
+
+    @field_validator("calling_window_start", "calling_window_end")
+    @classmethod
+    def time_valid(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not _TIME_RE.match(value):
+            raise ValueError("calling window values must use HH:MM")
+        return value
+
+    @model_validator(mode="after")
+    def window_pair(self) -> "VoiceSessionCreate":
+        if (self.calling_window_start is None) != (self.calling_window_end is None):
+            raise ValueError("calling window start and end must be provided together")
+        return self
 
 
 class SttDeltas(BaseModel):
@@ -427,6 +446,9 @@ class AudienceImport(BaseModel):
     campaign_name: str = Field(min_length=1, max_length=160)
     agent_id: str
     contacts: List[AudienceContact] = Field(min_length=1, max_length=5000)
+    # Which connection finished calls are reported to; needed only when the
+    # tenant has several connections to the same CRM.
+    crm_connection_id: Optional[str] = None
     dry_run: bool = True
     max_concurrency: int = Field(default=2, ge=1, le=50)
     max_attempts: int = Field(default=2, ge=1, le=5)

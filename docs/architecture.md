@@ -116,10 +116,14 @@ contracts from `Squid-CRM` (commit `015a2e8`):
   objects, so the adapter reports `consent_read=False` and
   `suppression_read=False`; reading them raises `NotSupportedError` instead
   of failing silently.
-- Call activity (`call_activity_write=True`) is a Squid-CRM note (`/rest/notes`)
-  linked to the person by a note target (`/rest/noteTargets`). Both writes
-  carry `Idempotency-Key`s derived from the Voxora call id. The note holds
-  call metadata only.
+- Call activity (`call_activity_write=True`) goes to Squid-CRM's call route
+  (`/rest/crm/ingest/voxora/calls`), as `personId` or else `leadId`. On 404 it
+  becomes a note linked to the person. It holds call metadata only.
+- Reports are queued in `crm_call_reports` in the transaction that ends a call
+  and sent by their own thread (`crm/call_reports.py`).
+- A deletion is stored as a hash in `crm_deletions` and checked when a contact
+  is stored and before every dial. `contact_source.py` says which CRM a contact
+  came from, so audiences of a CRM count as that CRM.
 - Redirect flows: not implemented (returned as unsupported in the catalog).
 
 ## Voice runtime (Rust)

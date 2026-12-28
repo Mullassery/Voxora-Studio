@@ -125,6 +125,7 @@ class PostgresDatabase(Database):
             # Provider-specific connection config (e.g. LeadConnector's
             # location_id) — parity with the SQLite `_migrate_crm_connections`.
             connection.execute("ALTER TABLE crm_connections ADD COLUMN IF NOT EXISTS config TEXT NOT NULL DEFAULT '{}'")
+        self._backfill_crm_deletions()
 
     # multi-worker claiming (roadmap M4a) ---------------------------------
     # Postgres runs READ COMMITTED with no writer serialization, so

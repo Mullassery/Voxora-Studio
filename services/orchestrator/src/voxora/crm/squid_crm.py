@@ -50,6 +50,19 @@ SUPPORTED_PATHS = {
 _RETRYABLE = {408, 425, 429, 500, 502, 503, 504}
 
 
+# All a CRM is told about a call. Anything else in the activity stays here.
+_CALL_FIELDS = (
+    "status",
+    "disposition",
+    "startedAt",
+    "endedAt",
+    "durationMs",
+    "direction",
+    "campaignId",
+    "simulated",
+)
+
+
 class SquidCrmAdapter(CrmAdapter):
     provider = "squid-crm"
 
@@ -194,18 +207,40 @@ class SquidCrmAdapter(CrmAdapter):
         return self._map_person(person)
 
     def create_call_activity(self, external_id: str, activity: Dict[str, Any]) -> Dict[str, Any]:
-        """Record a call outcome as a note on the Squid-CRM person.
+        """Record a finished call on the Squid-CRM person or lead.
 
-        The note carries call metadata only (status, disposition, timing), no
-        transcript, phone number or email. Both writes use keys derived from
-        the call id, so re-sending the same call replays instead of adding a
-        second note.
+        It goes to Squid-CRM's call timeline, where an answered call counts as
+        contact. Servers without that route get a note instead. Either way it
+        carries call metadata only (status, disposition, timing), no
+        transcript, phone number or email, and is keyed by the call id, so
+        re-sending the same call changes nothing.
         """
         call_id = str(activity.get("callId") or "").strip()
         if not call_id:
             raise CrmError("call activity requires callId")
         if not external_id:
-            raise CrmError("call activity requires a Squid-CRM person id")
+            raise CrmError("call activity requires a Squid-CRM person or lead id")
+        # An audience names people and leads by id alone, so ask for both.
+        for key in ("personId", "leadId"):
+            try:
+                response = self._request(
+                    "POST",
+                    "/rest/crm/ingest/voxora/calls",
+                    payload={**{name: activity.get(name) for name in _CALL_FIELDS}, "callId": call_id, key: external_id},
+                    idempotency_key=f"voxora-call:{call_id}:{key}",
+                )
+            except CrmError as error:
+                if error.status in {404, 405}:
+                    return self._create_call_note(external_id, call_id, activity)
+                raise
+            counts = response.json() or {}
+            if counts.get("ignored"):
+                return {"provider": self.provider, "recorded": False, "reason": "simulated"}
+            if counts.get("applied") or counts.get("updated"):
+                return {"provider": self.provider, "recorded": True, "object": key[:-2]}
+        raise CrmError("Squid-CRM has no person or lead with this id", status=404, code="record_not_found")
+
+    def _create_call_note(self, external_id: str, call_id: str, activity: Dict[str, Any]) -> Dict[str, Any]:
         status = _string(activity.get("status")) or "unknown"
         disposition = _string(activity.get("disposition"))
         lines = [f"- Status: {status}"]

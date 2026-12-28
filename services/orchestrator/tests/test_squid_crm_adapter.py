@@ -202,8 +202,8 @@ def test_field_discovery_marks_unsupported_capabilities() -> None:
     assert fields["call_activity"].supported is True
 
 
-def test_call_activity_is_a_note_on_the_person() -> None:
-    transport = FakeSquidTransport()
+def test_call_activity_is_a_note_on_servers_without_the_call_route() -> None:
+    transport = FakeSquidTransport()  # answers 404 to the call route
     result = adapter(transport).create_call_activity(
         "person-1",
         {
@@ -215,7 +215,8 @@ def test_call_activity_is_a_note_on_the_person() -> None:
         },
     )
     assert result == {"provider": "squid-crm", "noteId": "note-1", "noteTargetId": "target-1"}
-    note, target = transport.requests
+    call, note, target = transport.requests
+    assert call["url"] == f"{BASE}/rest/crm/ingest/voxora/calls"
     assert note["url"] == f"{BASE}/rest/notes"
     assert note["headers"]["Idempotency-Key"] == "voxora-call-note:call-42"
     assert note["body"]["title"] == "Voxora call: answered"

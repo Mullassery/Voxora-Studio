@@ -243,6 +243,34 @@ def _tombstones(db: Database) -> List[Dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def _crm_deletions(db: Database) -> List[Dict[str, Any]]:
+    with db._read() as connection:
+        rows = connection.execute("SELECT tenant_id, fingerprint, reason, deleted_at FROM crm_deletions").fetchall()
+    return [dict(row) for row in rows]
+
+
+def replay_crm_deletions(db: Database, deletions: List[Dict[str, Any]]) -> int:
+    """Block again everybody the CRM deleted since the backup was taken."""
+    with db._write() as connection:
+        for row in deletions:
+            connection.execute(
+                "INSERT INTO crm_deletions (tenant_id, fingerprint, reason, deleted_at) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT(tenant_id, fingerprint) DO NOTHING",
+                (row["tenant_id"], row["fingerprint"], row["reason"], row["deleted_at"]),
+            )
+    with db._read() as connection:
+        contacts = connection.execute("SELECT tenant_id, provider, external_id FROM contacts WHERE suppressed=0").fetchall()
+    blocked = 0
+    for contact in contacts:
+        if db.is_deleted_in_crm(contact["tenant_id"], contact["provider"], contact["external_id"]):
+            blocked += len(
+                db.record_crm_deletion(
+                    contact["tenant_id"], contact["provider"], contact["external_id"], "deleted in the CRM (restored backup)"
+                )
+            )
+    return blocked
+
+
 def replay_erasures(db: Database, tombstones: List[Dict[str, Any]]) -> Dict[str, int]:
     """Put back every tombstone and erase anyone in the data who matches one."""
     from . import dsr
@@ -284,6 +312,7 @@ def restore(db: Database, path: str, *, key: Optional[bytes] = None) -> Dict[str
     if encrypted and key is None:
         key = load_backup_key()
     tombstones = _tombstones(db)
+    deletions = _crm_deletions(db)
     with tempfile.TemporaryDirectory() as work:
         raw = Path(work) / "dump"
         with source.open("rb") as src, raw.open("wb") as dst:
@@ -313,6 +342,7 @@ def restore(db: Database, path: str, *, key: Optional[bytes] = None) -> Dict[str
                 live.close()
     db.initialize()  # an older backup may predate newer tables
     replay = replay_erasures(db, tombstones)
+    replay_crm_deletions(db, deletions)
     _record(db, "restore", "done", f"tombstones:{replay['tombstones']} erased:{replay['contacts_erased']}")
     return {"schema": "restore-run.v1", "system": "voxora", "file": source.name, "encrypted": encrypted, **replay}
 
