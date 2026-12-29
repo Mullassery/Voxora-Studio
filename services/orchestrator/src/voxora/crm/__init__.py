@@ -4,17 +4,15 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
+from ..contact_source import PROVIDER_ALIASES
 from ..security import SecretBox
 from .leadconnector import LeadConnectorCrmAdapter
 from .squid_crm import SquidCrmAdapter
 
-# Provider ids that were renamed; rows saved before a rename keep the old id.
-_PROVIDER_ALIASES = {"squid": "squid-crm"}
-
 
 def canonical_provider(provider: str) -> str:
     """Return the current id for a CRM provider (maps pre-rename ids)."""
-    return _PROVIDER_ALIASES.get(provider, provider)
+    return PROVIDER_ALIASES.get(provider, provider)
 
 
 def provider_catalog() -> list:
@@ -27,7 +25,7 @@ def provider_catalog() -> list:
             "capabilities": SquidCrmAdapter.capabilities().as_dict(),
             "notes": [
                 "Connection tests use GET /rest/people?limit=1 because /rest/me rejects API keys.",
-                "Squid-CRM has no consent, suppression, or call-activity object; those capabilities are disabled.",
+                "Squid-CRM has no consent or suppression object; those capabilities are disabled. Calls go to its call timeline, or to a note on servers without one.",
                 "Webhook signatures use x-squid-crm-signature: sha256=<HMAC-SHA256(raw body)>.",
             ],
         },

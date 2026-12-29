@@ -19,7 +19,10 @@ processing_activities:
       recordings stay with the telephony provider and Voxora stores their
       reference. Data-subject requests arrive from PyDSR
       (POST /api/v1/dsr/tasks); provider-held recordings are reported for
-      deletion at the provider. python -m voxora.retention applies the
+      deletion at the provider. Finished calls (outcome and timing only) are
+      reported to the CRM the contact came from. People deleted in that CRM are
+      blocked; a hash of their CRM id is kept so they are not imported again.
+      python -m voxora.retention applies the
       deployment's retention plan to calls, sessions, webhook events and
       audit logs (privacy/retention-targets.yaml).
     data_categories: [direct_identifier, contact, consent, communications, voice]

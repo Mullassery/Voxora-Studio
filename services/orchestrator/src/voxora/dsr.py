@@ -213,7 +213,7 @@ def erase(db: Database, tenant_id: str, task: Dict[str, Any], contacts: Sequence
             connection.execute(f"DELETE FROM voice_sessions WHERE tenant_id=? AND id IN ({s})", (tenant_id, *sessions))
         if calls:
             k = _marks(calls)
-            for table in ("call_events", "call_latency"):
+            for table in ("call_events", "call_latency", "crm_call_reports"):
                 connection.execute(f"DELETE FROM {table} WHERE tenant_id=? AND call_id IN ({k})", (tenant_id, *calls))
             connection.execute(f"DELETE FROM calls WHERE tenant_id=? AND id IN ({k})", (tenant_id, *calls))
         if contacts:

@@ -60,10 +60,10 @@ Current release line: **0.2.0** (pre-1.0).
 
 | Area | State |
 |---|---|
-| FastAPI orchestrator | Working; 468 pytest tests on SQLite + Postgres |
+| FastAPI orchestrator | Working; 642 pytest tests on SQLite + Postgres |
 | Rust bridge and turn detection | Working in simulation; 134 cargo tests |
 | Operator console | Working; clean production build |
-| Squid-CRM adapter | Verified against client source contracts; no live-server test |
+| Squid-CRM adapter | Contact sync, deletions and call reports; checked by hand against a local Squid-CRM server on 2026-12-28 |
 | Telephony, LLM, and audio TTS providers | Explicit opt-in seams; contract-verified, live-unverified |
 | Audio Generation Studio | Mock-first; 26 batch tests; no paid API calls |
 
@@ -75,14 +75,15 @@ The authoritative detail is in [docs/implementation-audit.md](docs/implementatio
 
 | Area | Tested | How | Not tested |
 |---|---|---|---|
-| Campaigns, consent, blocked numbers, calling hours | **Well** | 559 Python tests with real PostgreSQL and SQLite | No known gap |
+| Campaigns, consent, blocked numbers, calling hours, people deleted in the CRM | **Well** | 642 Python tests with real PostgreSQL and SQLite | No known gap |
 | Erasure and retention | **Well** | Python tests with real PostgreSQL | No known gap |
 | Taking turns in a conversation | **Partly** | 134 Rust tests with made-up speech | Real calls |
-| Twilio, Amazon Connect, Squid-CRM | **Partly** | Stand-ins | Real accounts and calls |
+| Twilio, Amazon Connect | **Partly** | Stand-ins | Real accounts and calls |
+| Squid-CRM | **Partly** | A stand-in; once by hand with a real local server | A hosted Squid-CRM |
 | Agent and audio | **Partly** | A practice model | Real models and voices |
 | Operator console | **No** | It is only built | In a browser |
 
-Last checked: 2026-12-23.
+Last checked: 2026-12-28.
 
 ## Installation
 
@@ -342,7 +343,7 @@ docs/                     architecture · implementation-audit · roadmap · ris
 **Blocked / failed:**
 
 - Live Twilio and Amazon Connect calls require real credentials plus a compliance review; no live-server verification exists here.
-- Live Squid-CRM instance verification requires a running server and credentials.
+- Squid-CRM is not part of the automated tests; it was checked by hand against a local server.
 - Real STT/TTS/VAD verification requires observed field data for the quirks registry; the registry is intentionally empty.
 - Multi-worker audio batch deployments need a shared lease; the current worker uses a local SQLite/Postgres claim loop.
 
@@ -376,7 +377,7 @@ cd apps/console && npm run build
 - [PyInterviewBot](../PyInterviewBot) — interview methodology and rubric scoring; Voxora owns telephony, call state, and agent runtime.
 - [PyReverseETL](../PyReverseETL) — activation layer that pushes segments to CRM and marketing destinations.
 - [PyCustomerHub](../PyCustomerHub) — CDP ingestion infrastructure that can feed Voxora's contact and audience imports.
-- [Squid-CRM](../Squid) — contact source and call-outcome sink. Squid-CRM exposes no consent or suppression API, so the adapter declares `consent_read` and `suppression_read` unsupported, and consent shows as `unknown` until it is recorded in Voxora. Call outcomes are written back as a Squid-CRM note on the person: `POST /api/v1/integrations/crm/connections/{connection_id}/calls/{call_id}/activity` sends one finished call (status, disposition, timing, campaign; no phone, email or transcript). Writes are keyed by call id, so a retry replays instead of adding a second note. A call whose contact came from another source is refused with `409 contact_not_from_connection`.
+- [Squid-CRM](../Squid) — contact source and call-outcome sink. Squid-CRM exposes no consent or suppression API, so the adapter declares `consent_read` and `suppression_read` unsupported, and consent shows as `unknown` until it is recorded in Voxora. Finished calls are reported to Squid-CRM's call timeline by themselves (status, disposition, timing, campaign; no phone, email or transcript), for people and leads; servers without that route get a note. Reports are keyed by call id, so a retry never adds a second one. `POST /api/v1/integrations/crm/connections/{connection_id}/calls/{call_id}/activity` sends one again; a call whose contact came from another source is refused with `409 contact_not_from_connection`. Subscribe the webhook to `person.deleted`, `person.soft_deleted` and `person.restored` (and `lead.deleted` if you call leads): people deleted in Squid-CRM are then never called, even if a later audience still names them.
 
 [Browse all projects →](../Mullassery-profile)
 

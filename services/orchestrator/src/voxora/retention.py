@@ -55,6 +55,7 @@ def _calls(connection: Any, cutoff: str, action: str, report: Dict[str, Any]) ->
     k = _marks(ids)
     # Call events can carry transcript fragments and provider payloads.
     connection.execute(f"DELETE FROM call_events WHERE call_id IN ({k})", tuple(ids))
+    connection.execute(f"DELETE FROM crm_call_reports WHERE call_id IN ({k})", tuple(ids))
     if action == "DELETE":
         connection.execute(f"DELETE FROM call_latency WHERE call_id IN ({k})", tuple(ids))
         connection.execute(f"DELETE FROM calls WHERE id IN ({k})", tuple(ids))

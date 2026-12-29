@@ -45,6 +45,8 @@ _PG_TABLES = [
     "webhook_events",
     "consent_records",
     "erased_subjects",
+    "crm_deletions",
+    "crm_call_reports",
     "dsr_task_log",
     "retention_runs",
     "ops_runs",

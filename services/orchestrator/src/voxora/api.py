@@ -29,9 +29,11 @@ from .audio_batches import (
 )
 from .campaign import CampaignEngine, CampaignError
 from .config import Settings, TenantPrincipal
-from .crm import build_crm_adapter, canonical_provider, provider_catalog
+from .contact_source import crm_source
+from .crm import build_crm_adapter, provider_catalog
+from .crm.call_reports import CrmReportEngine, CrmReportWorker, call_activity
 from .crm.sync import sync_connection
-from .db import Database, ErasedSubject, database_from_settings, iso
+from .db import AUDIENCE_REFUSAL, Database, DeletedInCrm, ErasedSubject, database_from_settings, iso
 from .longform import RunInFlightError, generate_long_form, retry_long_form
 from .models import (
     AgentCreate,
@@ -319,6 +321,14 @@ async def lifespan(app: FastAPI):
         worker = CampaignWorker(app.state.engine, poll_seconds=settings.worker_poll_seconds)
         worker.start()
         app.state.worker = worker
+    # Reports finished calls to the CRM from its own thread, so a slow or
+    # unreachable CRM never holds up dialling.
+    app.state.crm_reports = CrmReportEngine(app.state.db, lambda connection: app._adapter_for(connection))  # type: ignore[attr-defined]
+    app.state.crm_report_worker = None
+    if settings.worker_enabled:
+        crm_worker = CrmReportWorker(app.state.crm_reports)
+        crm_worker.start()
+        app.state.crm_report_worker = crm_worker
     # Phase E: a SEPARATE daemon loop with its own bounded claim. It never
     # shares the campaign worker's queue, threads, or the live call path.
     app.state.audio_batch_engine = AudioBatchEngine(app.state.db, settings)
@@ -336,6 +346,8 @@ async def lifespan(app: FastAPI):
         worker = app.state.worker
         if worker:
             worker.stop()
+        if app.state.crm_report_worker:
+            app.state.crm_report_worker.stop()
         audio_worker = app.state.audio_batch_worker
         if audio_worker:
             audio_worker.stop()
@@ -450,6 +462,12 @@ def create_app(
     @app.exception_handler(ApiError)
     async def api_error_handler(request: Request, error: ApiError) -> JSONResponse:
         return JSONResponse(status_code=error.status_code, content=_error_body(error.code, error.message, error.details))
+
+    @app.exception_handler(DeletedInCrm)
+    async def deleted_in_crm_handler(request: Request, error: DeletedInCrm) -> JSONResponse:
+        return JSONResponse(
+            status_code=422, content=_error_body("deleted_in_crm", "The CRM deleted this contact")
+        )
 
     @app.exception_handler(ErasedSubject)
     async def erased_subject_handler(request: Request, error: ErasedSubject) -> JSONResponse:
@@ -713,9 +731,14 @@ def create_app(
         _require_writer(principal)
         if not app.state.db.get_agent(principal.tenant_id, payload.agent_id):
             raise ApiError(404, "Agent not found", "agent_not_found")
+        if payload.crm_connection_id and not app.state.db.get_connection(
+            principal.tenant_id, payload.crm_connection_id
+        ):
+            raise ApiError(404, "CRM connection not found", "connection_not_found")
         campaign = app.state.db.create_campaign(
             principal.tenant_id,
             {
+                "crm_connection_id": payload.crm_connection_id,
                 "name": payload.campaign_name,
                 "agent_id": payload.agent_id,
                 "status": "draft",
@@ -742,6 +765,9 @@ def create_app(
             if app.state.db.is_erased(principal.tenant_id, email=item.email or ""):
                 rejected.append({"external_contact_id": item.external_contact_id, "reason": "erased_subject"})
                 continue
+            if app.state.db.is_deleted_in_crm(principal.tenant_id, provider, item.external_contact_id):
+                rejected.append({"external_contact_id": item.external_contact_id, "reason": "deleted_in_crm"})
+                continue
             consent_state = "unknown"
             suppressed = False
             suppression_reason: Optional[str] = None
@@ -751,7 +777,7 @@ def create_app(
                 else:
                     consent_state = "denied"
                     suppressed = True
-                    suppression_reason = "audience_voice_consent_denied"
+                    suppression_reason = AUDIENCE_REFUSAL
             first_name, _, last_name = (item.name or "").partition(" ")
             meta = dict(item.metadata)
             meta.setdefault("audience_id", payload.audience_id)
@@ -774,6 +800,12 @@ def create_app(
                 },
                 preserve_consent=True,
             )
+            if suppressed:
+                # Imports keep the consent already held, so a refusal has to
+                # replace it, or the next import would lift the suppression
+                # and leave the older permission standing.
+                app.state.db.update_contact_consent(principal.tenant_id, contact["id"], "denied", payload.source)
+                app.state.db.suppress_contact(principal.tenant_id, contact["id"], AUDIENCE_REFUSAL)
             contact_ids.append(contact["id"])
         counts = app.state.db.campaign_counts(principal.tenant_id, campaign["id"])
         if counts.get("recipients", 0) + len(contact_ids) > app.state.settings.max_campaign_recipients:
@@ -864,6 +896,33 @@ def create_app(
         return {**result, "addedToCampaign": added}
 
     # ------------------------------------------- voice sessions (external)
+    def _check_session_dial(payload: VoiceSessionCreate, tenant_id: str, held: Dict[str, Any]) -> None:
+        """The checks a campaign makes before every dial, for a single call:
+        consent that has expired or been withdrawn, deletion in the CRM, and
+        calling hours (the deployment's and the request's, both must be open)."""
+        from .eligibility import evaluate
+
+        db, settings, now = app.state.db, app.state.settings, app.state.engine.now()
+        if db.is_deleted_in_crm(tenant_id, "voice-session", payload.contact.external_contact_id):
+            raise DeletedInCrm()
+        block = db.consent_block_for_phone(tenant_id, payload.contact.phone, now)
+        if block is not None:
+            raise ApiError(422, f"Call refused: {block[1]}", block[0])
+        contact = {**held, "timezone": payload.contact.timezone or held.get("timezone")}
+        for start, end in (
+            settings.session_calling_window or (None, None),
+            (payload.calling_window_start, payload.calling_window_end),
+        ):
+            rules = {"tenant_id": tenant_id, "calling_window_start": start, "calling_window_end": end}
+            decision = evaluate(db, rules, contact, now)
+            if not decision.eligible:
+                raise ApiError(
+                    422,
+                    f"Call refused: {decision.reason}",
+                    decision.code,
+                    details={"retry_at": decision.retry_at} if decision.retry_at else None,
+                )
+
     @app.post("/api/v1/voice-sessions", status_code=201)
     def create_voice_session(
         payload: VoiceSessionCreate,
@@ -927,6 +986,7 @@ def create_app(
                     "bridge_mode_unsupported",
                     details={"provider_capabilities": bridge_capabilities},
                 )
+        _check_session_dial(payload, tenant_id, consent)
         from .config import LIVE_TELEPHONY_PROVIDERS
 
         session_live = bool(app.state.settings.allow_live_calls) and provider in LIVE_TELEPHONY_PROVIDERS
@@ -955,6 +1015,7 @@ def create_app(
                 "first_name": first_name or payload.contact.external_contact_id,
                 "last_name": last_name,
                 "phone": payload.contact.phone,
+                "timezone": payload.contact.timezone or consent.get("timezone") or "UTC",
                 "consent_state": consent["consent_state"],
                 "consent_source": consent["consent_source"],
                 "custom_fields": {
@@ -2509,28 +2570,18 @@ def create_app(
         if call["status"] in {"queued", "dialing", "ringing", "in_progress"}:
             raise ApiError(409, "Call has not finished", "call_in_flight")
         contact = db.get_contact(principal.tenant_id, call["contact_id"])
-        if not contact or canonical_provider(contact["provider"]) != canonical_provider(connection["provider"]):
+        if not contact or db.contact_crm_source(contact) != crm_source(connection["provider"]):
             raise ApiError(409, "The call's contact did not come from this CRM connection", "contact_not_from_connection")
         adapter = app._adapter_for(connection)  # type: ignore[attr-defined]
         if not adapter.capabilities().call_activity_write:
             raise ApiError(409, "This CRM does not accept call activity", "call_activity_unsupported")
-        activity = {
-            "callId": call["id"],
-            "status": call["status"],
-            "disposition": call.get("disposition"),
-            "startedAt": call.get("started_at"),
-            "endedAt": call.get("ended_at"),
-            "durationMs": call.get("duration_ms"),
-            "direction": call.get("direction"),
-            "campaignId": call.get("campaign_id"),
-            "simulated": bool(call.get("simulated")),
-        }
         try:
-            result = adapter.create_call_activity(contact["external_id"], activity)
+            result = adapter.create_call_activity(contact["external_id"], call_activity(call))
         except NotSupportedError as error:
             raise ApiError(409, str(error), "call_activity_unsupported") from None
         except CrmError as error:
             raise ApiError(502, f"CRM rejected the call activity: {error}", "call_activity_failed") from None
+        db.finish_crm_report(call_id, "sent", None, 1)
         db.audit(principal.tenant_id, principal.name, "crm.call_activity", "call", call_id, {"connectionId": connection_id, "provider": connection["provider"]})
         return {"callId": call_id, "connectionId": connection_id, **result}
 

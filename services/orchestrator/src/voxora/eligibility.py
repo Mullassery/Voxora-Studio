@@ -62,6 +62,12 @@ def evaluate(
             "contact_suppressed",
             contact.get("suppression_reason") or "Contact is suppressed",
         )
+    # Deletions already suppress the contact; this also stops one that was
+    # imported while the deletion was arriving.
+    if db.is_deleted_in_crm(
+        campaign["tenant_id"], str(contact.get("provider") or ""), str(contact.get("external_id") or "")
+    ):
+        return EligibilityDecision(False, "deleted_in_crm", "The CRM deleted this contact")
     if db.is_suppressed(campaign["tenant_id"], phone):
         return EligibilityDecision(
             False, "suppression_list", "Phone is on the tenant suppression list"
