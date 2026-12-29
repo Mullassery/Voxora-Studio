@@ -5,6 +5,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [orchestrator 0.8.0] - 2026-12-29
+
 ### Fixed
 
 - **People deleted in the CRM could still be called** when they had been
