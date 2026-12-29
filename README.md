@@ -60,7 +60,7 @@ Current release line: **0.2.0** (pre-1.0).
 
 | Area | State |
 |---|---|
-| FastAPI orchestrator | Working; 642 pytest tests on SQLite + Postgres |
+| FastAPI orchestrator | Working; 643 pytest tests on SQLite + Postgres |
 | Rust bridge and turn detection | Working in simulation; 134 cargo tests |
 | Operator console | Working; clean production build |
 | Squid-CRM adapter | Contact sync, deletions and call reports; checked by hand against a local Squid-CRM server on 2026-12-28 |
@@ -75,7 +75,7 @@ The authoritative detail is in [docs/implementation-audit.md](docs/implementatio
 
 | Area | Tested | How | Not tested |
 |---|---|---|---|
-| Campaigns, consent, blocked numbers, calling hours, people deleted in the CRM | **Well** | 642 Python tests with real PostgreSQL and SQLite | No known gap |
+| Campaigns, consent, blocked numbers, calling hours, people deleted in the CRM | **Well** | 643 Python tests with real PostgreSQL and SQLite | No known gap |
 | Erasure and retention | **Well** | Python tests with real PostgreSQL | No known gap |
 | Taking turns in a conversation | **Partly** | 134 Rust tests with made-up speech | Real calls |
 | Twilio, Amazon Connect | **Partly** | Stand-ins | Real accounts and calls |
