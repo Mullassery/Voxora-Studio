@@ -5,6 +5,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [orchestrator 0.8.0] - 2026-12-29
+
 ### Fixed
 
 - **People deleted in the CRM could still be called** when they had been
@@ -25,6 +27,10 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A campaign that is not a dry run, on a carrier that cannot place calls, is
   recorded as simulated. It was recorded as real.
 - Restart recovery failed when an interrupted call had no attempts left.
+- A plain `pip install voxora-orchestrator` did not start: `httpx` was missing
+  from its dependencies.
+- The API and its health check gave the version as 0.5.0. They now give the
+  version that is installed.
 
 ### Added
 
